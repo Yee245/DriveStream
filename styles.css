@@ -244,7 +244,7 @@ html, body {
   inset: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  transition: transform 0.38s var(--ease-vita), opacity 0.32s var(--ease-vita), filter 0.32s var(--ease-vita);
+  transition: transform 0.36s var(--ease-vita), opacity 0.28s var(--ease-vita);
   will-change: transform, opacity;
 }
 
@@ -264,10 +264,10 @@ html, body {
   z-index: 3;
 }
 
-/* Drilled-in state (Mobile): Menu recedes with 3D Vita depth tilt, Content slides in cleanly */
+/* Drilled-in state (Mobile): Menu smoothly tilts back & fades completely so zero text bleeds behind tracks! */
 .vita-stage.drilled .vita-menu-layer {
-  transform: translate3d(-26%, 0, -120px) rotateY(18deg) scale(0.9);
-  opacity: 0.22;
+  transform: translate3d(-32%, 0, -140px) rotateY(20deg) scale(0.88);
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -277,7 +277,7 @@ html, body {
   pointer-events: auto;
 }
 
-/* Desktop / Wide Landscape Adaptive Layout (Exact PS Vita 42671.png 3D Split!) */
+/* Desktop / Wide Landscape Adaptive Layout (Exact PS Vita 3D Split!) */
 @media (min-width: 820px) {
   .vita-menu-layer {
     width: 310px;
@@ -295,7 +295,6 @@ html, body {
     padding: 8px 28px 100px;
   }
 
-  /* When drilled on desktop, subtle Vita 3D perspective angle on left sidebar */
   .vita-stage.drilled .vita-menu-layer {
     transform: translate3d(-10px, 0, -40px) rotateY(10deg);
     opacity: 0.72;
@@ -365,7 +364,7 @@ html, body {
   text-shadow: 0 1px 6px rgba(0, 14, 46, 0.5);
 }
 
-/* Iconic PS Vita Teardrop / Leaf Track Number Badge (42671.png) */
+/* Iconic PS Vita Teardrop / Leaf Track Number Badge */
 .track-row {
   padding: 8px 16px 8px 14px;
   gap: 14px;
@@ -395,7 +394,7 @@ html, body {
   border-color: #ffffff;
 }
 
-/* Folder / Playlist Square Thumb (42675.jpg) */
+/* Folder / Playlist Square Thumb */
 .folder-row {
   padding: 8px 16px 8px 12px;
   gap: 14px;
@@ -467,19 +466,31 @@ html, body {
 }
 .row-fav-btn.fav { color: #7dd3fc; }
 
-/* Folder Bar */
+/* Folder Bar — Clean non-wrapping pills */
 .folder-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
-  background: rgba(5, 19, 54, 0.32);
+  background: rgba(5, 19, 54, 0.34);
 }
 
-.folder-bar-meta { font-size: 13px; color: var(--text-sub); font-weight: 500; }
-.folder-bar-btns { display: flex; align-items: center; gap: 8px; }
+.folder-bar-meta {
+  font-size: 12.5px;
+  color: var(--text-sub);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.folder-bar-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 
 .vita-glass-btn {
   border: 1px solid rgba(255, 255, 255, 0.34);
@@ -490,6 +501,7 @@ html, body {
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -581,7 +593,6 @@ html, body {
 .corner-bubble:hover { transform: scale(1.06); }
 .corner-bubble:active { transform: scale(0.94); }
 
-/* Floating 3D Tilted Now Playing Tile (42670/42671/42675 bottom right) */
 .vita-np-tile {
   position: fixed;
   right: 78px;
@@ -635,7 +646,7 @@ html, body {
 .tile-eq.paused span { animation: none; height: 3px; }
 
 /* =========================================
-   PS Vita Full-Screen Now Playing (42672.jpg)
+   PS Vita Full-Screen Now Playing
    ========================================= */
 .np-screen {
   position: fixed;
@@ -669,7 +680,6 @@ html, body {
   gap: 18px;
 }
 
-/* Desktop Landscape: Authentic PS Vita 2-Column Side-by-Side (42672.jpg) */
 @media (min-width: 820px) {
   .np-layout {
     flex-direction: row;
@@ -707,7 +717,6 @@ html, body {
 }
 .art-card img { width: 100%; height: 100%; object-fit: cover; }
 
-/* Subtle Floor Mirror Reflection beneath Album Art */
 .art-reflection {
   width: min(68vw, 310px);
   height: 54px;
@@ -752,7 +761,6 @@ html, body {
 .np-num { font-weight: 700; font-size: 16px; }
 .np-time-label { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-sub); }
 
-/* Iconic Vita Glowing Orb Progress Bar */
 .vita-progress-wrap {
   position: relative;
   height: 28px;
@@ -801,7 +809,6 @@ html, body {
   cursor: pointer;
 }
 
-/* 3 Iconic Glossy Beveled Vita Transport Buttons (42672.jpg) */
 .vita-transport {
   display: grid;
   grid-template-columns: 1fr 1.15fr 1fr;

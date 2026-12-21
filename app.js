@@ -1,8 +1,8 @@
-// DriveStream v3.0 — PS Vita Blue Music App Edition
-// Key Engine Upgrades:
-// 1. Native HTTP Byte-Range streaming via sw.js (/drive-stream/:id) -> starts in <0.5s, zero whole-file Blob delay
-// 2. Notification Bar Persistence -> Data-URI artwork (never blob:), explicit mediaSession.playbackState='playing', clean single-audio handoff
-// 3. Responsive PS Vita 3D layered navigation (Mobile Portrait + Desktop Landscape)
+// DriveStream v3.1 — PS Vita Blue Music App Edition
+// Fixes:
+// 1. Passes token & ext to /drive-stream/:id so SW Range proxy never returns 401 or wrong Content-Type
+// 2. Auto-fallback to authenticated Blob fetch if SW Range stream ever fails (eliminates "no supported source" error!)
+// 3. Persistent MediaSession notification bar with Data-URI artwork & explicit playbackState='playing'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'webm', 'alac', 'aiff']);
 const COVER_REGEX = /^(cover|folder|album|front|artwork|thumb)\.(jpg|jpeg|png|webp)$/i;
@@ -37,8 +37,6 @@ const ICONS = {
   repeatOne: `<svg viewBox="0 0 24 24" class="svg-ico"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`
 };
 
-// Generate a default 256x256 Data-URI PNG for MediaSession notification artwork
-// (Android/iOS notification bars reliably display Data-URIs, whereas blob: URLs often break notifications)
 function buildDefaultArtworkDataUri() {
   try {
     const c = document.createElement('canvas');
@@ -98,7 +96,7 @@ const state = {
   currentTrack: null,
   isPlaying: false,
   shuffle: false,
-  repeat: 'all', // default to list repeat so background listening flows naturally
+  repeat: 'all',
   speedIndex: 1,
   playSeq: 0,
   prewarmedIds: new Set(),
@@ -203,7 +201,7 @@ const el = {
   audio: document.getElementById('audio-el')
 };
 
-// Optional Web Audio EQ (opt-in)
+// Optional Web Audio EQ
 let audioCtx = null;
 let eqFilters = [];
 function enableEqGraph() {
@@ -285,7 +283,6 @@ function getRedirectUri() {
   return window.location.origin + window.location.pathname;
 }
 
-// Sync OAuth token to Service Worker so /drive-stream/:id works in background
 function syncTokenToSW() {
   if (!('serviceWorker' in navigator)) return;
   const send = (target) => {
@@ -304,10 +301,9 @@ function isSwStreamingReady() {
 
 function updateSwStatus() {
   if (!el.swStatusTag) return;
-  el.swStatusTag.textContent = isSwStreamingReady() ? '即時串流就緒' : '等待啟用';
+  el.swStatusTag.textContent = isSwStreamingReady() ? '即時串流就緒' : '相容緩衝模式';
 }
 
-// Convert Drive image blob into a 256x256 Data URI PNG (safe for Android/iOS MediaSession notification!)
 async function fetchImageAsDataUri(fileId) {
   if (state.imageDataUriCache.has(fileId)) return state.imageDataUriCache.get(fileId);
   const res = await fetch(
@@ -543,14 +539,8 @@ async function openDriveFolder(folderId, folderName = null, pushHistory = true) 
 async function handleMenuAction(action) {
   highlightMenu(action);
 
-  if (action === 'settings') {
-    openSettingsView();
-    return;
-  }
-  if (action === 'local') {
-    el.localFilesInput.click();
-    return;
-  }
+  if (action === 'settings') { openSettingsView(); return; }
+  if (action === 'local') { el.localFilesInput.click(); return; }
 
   showBrowserView();
 
@@ -693,7 +683,6 @@ function renderBrowser() {
     el.btnPinFolder.classList.toggle('pinned', state.pinned.some((p) => p.id === state.currentFolderId));
   }
 
-  // Render Folders (Vita Playlist Row style)
   el.foldersContainer.innerHTML = '';
   folders.forEach((f, idx) => {
     const btn = document.createElement('button');
@@ -710,7 +699,6 @@ function renderBrowser() {
     el.foldersContainer.appendChild(btn);
   });
 
-  // Render Songs (Vita Teardrop Number Badge style)
   el.tracksContainer.innerHTML = '';
   tracks.forEach((t, idx) => {
     const isCur = state.currentTrack?.id === t.id;
@@ -761,19 +749,27 @@ function renderQueue() {
 }
 
 // ==========================================
-// Native HTTP Range Streaming Playback Engine
+// Self-Healing Range Streaming + Blob Fallback Engine
 // ==========================================
 function playFromList(list, idx) {
   state.queue = [...list];
   state.queueIndex = idx;
   renderQueue();
-  playTrack(state.queue[idx]);
+  playTrack(state.queue[idx], false);
 }
 
 function getStreamUrlForTrack(track) {
   if (track.source === 'local') return track.blobUrl;
+  if (state.fallbackBlobCache.has(track.id)) {
+    return state.fallbackBlobCache.get(track.id);
+  }
   if (isSwStreamingReady()) {
-    return `./drive-stream/${encodeURIComponent(track.id)}`;
+    // Pass token + ext in same-origin query so SW Range proxy never hits 401 or wrong MIME
+    const q = new URLSearchParams({
+      t: state.accessToken,
+      ext: track.ext || 'mp3'
+    });
+    return `./drive-stream/${encodeURIComponent(track.id)}?${q.toString()}`;
   }
   return null;
 }
@@ -788,15 +784,18 @@ async function fetchFallbackBlob(fileId) {
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   state.fallbackBlobCache.set(fileId, url);
-  if (state.fallbackBlobCache.size > 3) {
-    const oldest = state.fallbackBlobCache.keys().next().value;
-    URL.revokeObjectURL(state.fallbackBlobCache.get(oldest));
-    state.fallbackBlobCache.delete(oldest);
+  if (state.fallbackBlobCache.size > 4) {
+    for (const k of state.fallbackBlobCache.keys()) {
+      if (k !== state.currentTrack?.id) {
+        URL.revokeObjectURL(state.fallbackBlobCache.get(k));
+        state.fallbackBlobCache.delete(k);
+        break;
+      }
+    }
   }
   return url;
 }
 
-// Pre-warm TCP/HTTP range connection for the next track so switching is instantaneous
 function prewarmNextTrack() {
   if (state.mode !== 'drive' || state.queue.length < 2) return;
   const nextIdx = getNextIndex(false);
@@ -805,8 +804,8 @@ function prewarmNextTrack() {
   state.prewarmedIds.add(next.id);
 
   if (isSwStreamingReady()) {
-    // Warm up just the first 256KB via SW Range proxy so Google Drive edge caches & connection are hot
-    fetch(`./drive-stream/${encodeURIComponent(next.id)}`, {
+    const q = new URLSearchParams({ t: state.accessToken, ext: next.ext || 'mp3' });
+    fetch(`./drive-stream/${encodeURIComponent(next.id)}?${q.toString()}`, {
       headers: { Range: 'bytes=0-262143' }
     }).catch(() => {});
   } else {
@@ -814,7 +813,7 @@ function prewarmNextTrack() {
   }
 }
 
-function playTrack(track) {
+function playTrack(track, forceBlobFallback = false) {
   if (!track) return;
   const seq = ++state.playSeq;
   state.currentTrack = track;
@@ -828,26 +827,22 @@ function playTrack(track) {
   updateFavUI();
 
   if (el.chkEqMode.checked) enableEqGraph();
-
-  // Keep token fresh in SW before setting audio.src
   syncTokenToSW();
 
-  const streamUrl = getStreamUrlForTrack(track);
+  const streamUrl = forceBlobFallback ? null : getStreamUrlForTrack(track);
   if (streamUrl) {
-    // SYNCHRONOUS Range Streaming — starts immediately without awaiting full download!
     el.audio.src = streamUrl;
     el.audio.playbackRate = SPEEDS[state.speedIndex];
     const p = el.audio.play();
-    afterPlayTriggered(track, p, seq);
+    afterPlayTriggered(track, p, seq, streamUrl.includes('/drive-stream/'));
   } else {
-    // Fallback if SW hasn't claimed page yet on very first load
     fetchFallbackBlob(track.id)
       .then((blobUrl) => {
         if (seq !== state.playSeq) return;
         el.audio.src = blobUrl;
         el.audio.playbackRate = SPEEDS[state.speedIndex];
         const p = el.audio.play();
-        afterPlayTriggered(track, p, seq);
+        afterPlayTriggered(track, p, seq, false);
       })
       .catch((err) => {
         if (seq !== state.playSeq) return;
@@ -858,8 +853,7 @@ function playTrack(track) {
   }
 }
 
-function afterPlayTriggered(track, playPromise, seq) {
-  // Immediately set MediaSession metadata with guaranteed Data-URI artwork
+function afterPlayTriggered(track, playPromise, seq, usedSwStream) {
   const cachedArt = track.coverDataUri || state.currentCoverDataUri || (track.coverFileId ? state.imageDataUriCache.get(track.coverFileId) : null);
   applyArtwork(cachedArt);
   updateMediaSession(track, cachedArt || DEFAULT_ARTWORK_URI);
@@ -881,7 +875,6 @@ function afterPlayTriggered(track, playPromise, seq) {
       el.btnPlay.innerHTML = ICONS.pause;
       el.tileEq.classList.remove('paused');
 
-      // Explicitly force notification bar to stay alive in 'playing' state!
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing';
       }
@@ -893,10 +886,15 @@ function afterPlayTriggered(track, playPromise, seq) {
     })
     .catch((err) => {
       if (seq !== state.playSeq) return;
+      // Auto-heal: if SW Range stream failed (e.g. old SW or Drive CORS/codec quirk), retry seamlessly via Blob!
+      if (usedSwStream && track.source === 'drive') {
+        playTrack(track, true);
+        return;
+      }
       state.isPlaying = false;
       el.btnPlay.innerHTML = ICONS.play;
       el.tileEq.classList.add('paused');
-      showToast(`播放受阻：${err.message}`);
+      showToast(`無法播放此格式或檔案：${err.message}`);
     });
 }
 
@@ -936,14 +934,14 @@ function playNext(auto = false) {
     return;
   }
   state.queueIndex = idx;
-  playTrack(state.queue[idx]);
+  playTrack(state.queue[idx], false);
 }
 
 function playPrev() {
   if (!state.queue.length) return;
   if (el.audio.currentTime > 3) { el.audio.currentTime = 0; return; }
   state.queueIndex = state.queueIndex > 0 ? state.queueIndex - 1 : state.queue.length - 1;
-  playTrack(state.queue[state.queueIndex]);
+  playTrack(state.queue[state.queueIndex], false);
 }
 
 function togglePlay() {
@@ -1058,7 +1056,6 @@ function bindEvents() {
     row.addEventListener('click', () => handleMenuAction(row.dataset.action));
   });
 
-  // Bottom-left Vita Back Bubble
   el.btnCornerBack.addEventListener('click', () => {
     if (state.historyStack.length > 1) {
       state.historyStack.pop();
@@ -1071,7 +1068,6 @@ function bindEvents() {
     }
   });
 
-  // Search & Refresh
   el.btnSearchToggle.addEventListener('click', () => {
     el.searchStrip.classList.toggle('hidden');
     if (!el.searchStrip.classList.contains('hidden')) el.searchInput.focus();
@@ -1092,7 +1088,6 @@ function bindEvents() {
     }
   });
 
-  // Folder bar actions
   el.btnPlayAll.addEventListener('click', () => {
     if (!state.filteredTracks.length) return;
     state.shuffle = false;
@@ -1120,7 +1115,6 @@ function bindEvents() {
 
   el.localFilesInput.addEventListener('change', (e) => handleLocalFiles(e.target.files));
 
-  // Settings
   el.redirectUriInput.value = getRedirectUri();
   el.clientIdInput.value = state.clientId;
   el.btnCopyUri.addEventListener('click', async () => {
@@ -1184,7 +1178,6 @@ function bindEvents() {
     setTimeout(() => window.location.reload(), 500);
   });
 
-  // Floating Tile & Now Playing controls
   el.vitaNpTile.addEventListener('click', openNowPlaying);
   el.btnNpBack.addEventListener('click', closeNowPlaying);
   el.btnPlay.addEventListener('click', togglePlay);
@@ -1203,7 +1196,6 @@ function bindEvents() {
     updateRepeatUI();
   });
 
-  // Options (...) corner bubble
   const closeOpts = () => el.optionsModal.classList.add('hidden');
   el.btnCornerMore.addEventListener('click', () => el.optionsModal.classList.remove('hidden'));
   el.btnCloseOptions.addEventListener('click', closeOpts);
@@ -1257,7 +1249,6 @@ function bindEvents() {
 
   el.btnOptSettings.addEventListener('click', () => { closeOpts(); openSettingsView(); });
 
-  // Audio Element Events (keeps Notification Bar & UI 100% synced)
   let seeking = false;
   el.npSeek.addEventListener('touchstart', () => (seeking = true), { passive: true });
   el.npSeek.addEventListener('mousedown', () => (seeking = true));
@@ -1315,7 +1306,6 @@ function bindEvents() {
     playNext(true);
   });
 
-  // Swipe Left/Right on Album Cover to Skip
   let sx = 0, sy = 0;
   el.npArtSwipe.addEventListener('touchstart', (e) => {
     sx = e.touches[0].clientX;
@@ -1332,7 +1322,6 @@ function bindEvents() {
     }
   }, { passive: true });
 
-  // Desktop keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
@@ -1361,7 +1350,6 @@ async function boot() {
     updateConnBadge();
     syncTokenToSW();
     if (justLoggedIn) showToast('已成功連線 Google Drive');
-    // On desktop wide screens, auto-open My Drive in the right pane; on mobile, show clean Vita root menu
     if (window.innerWidth >= 820) {
       handleMenuAction('my-drive');
     }

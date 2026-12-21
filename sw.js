@@ -1,9 +1,8 @@
-// DriveStream Service Worker v3.0
-// Provides App Shell caching + True HTTP Byte-Range Streaming Proxy for Google Drive audio
-// so <audio> starts playing in <0.5s without downloading entire files as Blobs!
+// DriveStream Service Worker v3.1
+// Reliable HTTP Byte-Range Streaming Proxy for Google Drive audio with MIME-type normalization
 
-const CACHE_NAME = 'drivestream-vita-v3';
-const TOKEN_CACHE = 'drivestream-auth-v3';
+const CACHE_NAME = 'drivestream-vita-v3.1';
+const TOKEN_CACHE = 'drivestream-auth-v3.1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +12,19 @@ const APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
+
+const EXT_TO_MIME = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/opus',
+  webm: 'audio/webm',
+  aiff: 'audio/aiff',
+  alac: 'audio/mp4'
+};
 
 let cachedAccessToken = '';
 
@@ -47,7 +59,11 @@ self.addEventListener('message', (event) => {
   }
 });
 
-async function getToken() {
+async function getToken(urlToken = '') {
+  if (urlToken) {
+    cachedAccessToken = urlToken;
+    return urlToken;
+  }
   if (cachedAccessToken) return cachedAccessToken;
   try {
     const c = await caches.open(TOKEN_CACHE);
@@ -60,8 +76,10 @@ async function getToken() {
   return '';
 }
 
-async function handleDriveStream(request, fileId) {
-  const token = await getToken();
+async function handleDriveStream(request, fileId, url) {
+  const urlToken = url.searchParams.get('t') || '';
+  const ext = (url.searchParams.get('ext') || '').toLowerCase();
+  const token = await getToken(urlToken);
   if (!token) {
     return new Response('Unauthorized', { status: 401 });
   }
@@ -78,14 +96,24 @@ async function handleDriveStream(request, fileId) {
     method: 'GET',
     headers,
     mode: 'cors',
-    credentials: 'omit'
+    credentials: 'omit',
+    redirect: 'follow'
   });
 
-  // Pass through status (200 or 206 Partial Content) and essential audio streaming headers
+  if (!upstream.ok && upstream.status !== 206) {
+    return new Response(upstream.body, { status: upstream.status });
+  }
+
   const respHeaders = new Headers();
   for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag']) {
     const val = upstream.headers.get(h);
     if (val) respHeaders.set(h, val);
+  }
+
+  // Normalize Content-Type when Google Drive returns application/octet-stream or missing MIME
+  const ct = (respHeaders.get('content-type') || '').toLowerCase();
+  if (!ct || ct.includes('octet-stream') || ct.includes('text/plain')) {
+    respHeaders.set('content-type', EXT_TO_MIME[ext] || 'audio/mpeg');
   }
   if (!respHeaders.has('accept-ranges')) {
     respHeaders.set('accept-ranges', 'bytes');
@@ -106,7 +134,7 @@ self.addEventListener('fetch', (event) => {
   if (streamIdx !== -1 && url.origin === self.location.origin) {
     const fileId = url.pathname.slice(streamIdx + '/drive-stream/'.length).split('/')[0];
     if (fileId) {
-      event.respondWith(handleDriveStream(event.request, fileId));
+      event.respondWith(handleDriveStream(event.request, fileId, url));
       return;
     }
   }
