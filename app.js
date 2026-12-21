@@ -1,5 +1,8 @@
-// DriveStream Mobile PWA v2.0
-// Minimalist Midnight-Blue UI + Zero-Emoji SVG Icons + Background Continuous Playback Engine
+// DriveStream v3.0 — PS Vita Blue Music App Edition
+// Key Engine Upgrades:
+// 1. Native HTTP Byte-Range streaming via sw.js (/drive-stream/:id) -> starts in <0.5s, zero whole-file Blob delay
+// 2. Notification Bar Persistence -> Data-URI artwork (never blob:), explicit mediaSession.playbackState='playing', clean single-audio handoff
+// 3. Responsive PS Vita 3D layered navigation (Mobile Portrait + Desktop Landscape)
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'webm', 'alac', 'aiff']);
 const COVER_REGEX = /^(cover|folder|album|front|artwork|thumb)\.(jpg|jpeg|png|webp)$/i;
@@ -21,48 +24,54 @@ const STORAGE_KEYS = {
   pinned: 'ds_pwa_pinned'
 };
 
-// Reusable Minimalist SVG Icon Library (Zero Emojis)
 const ICONS = {
-  play: `<svg viewBox="0 0 24 24" class="svg-ico fill"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-  playLg: `<svg viewBox="0 0 24 24" class="svg-ico lg fill"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-  pause: `<svg viewBox="0 0 24 24" class="svg-ico fill"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
-  pauseLg: `<svg viewBox="0 0 24 24" class="svg-ico lg fill"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
-  heart: `<svg viewBox="0 0 24 24" class="svg-ico sm"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
-  heartFilled: `<svg viewBox="0 0 24 24" class="svg-ico sm fill"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" class="svg-ico lg fill"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" class="svg-ico lg fill"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+  spinner: `<div class="vita-spinner"></div>`,
+  heart: `<svg viewBox="0 0 24 24" class="svg-ico"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+  heartFilled: `<svg viewBox="0 0 24 24" class="svg-ico fill"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
   folder: `<svg viewBox="0 0 24 24" class="svg-ico"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
-  note: `<svg viewBox="0 0 24 24" class="svg-ico accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-  noteXl: `<svg viewBox="0 0 24 24" class="svg-ico xl accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-  noteXxl: `<svg viewBox="0 0 24 24" class="svg-ico xxl accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  noteLg: `<svg viewBox="0 0 24 24" class="svg-ico lg"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  noteXxl: `<svg viewBox="0 0 24 24" class="svg-ico xxl"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
   repeat: `<svg viewBox="0 0 24 24" class="svg-ico"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
-  repeatOne: `<svg viewBox="0 0 24 24" class="svg-ico"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
-  spinner: `<div class="spinner"></div>`
+  repeatOne: `<svg viewBox="0 0 24 24" class="svg-ico"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`
 };
 
-// Tiny 0.5-second silent PCM WAV Data URI to keep iOS/Android OS Audio Session alive
-// while fetching the next track from Google Drive in the background.
-function buildSilentWavUrl() {
-  const sampleRate = 8000;
-  const numSamples = 4000; // 0.5s
-  const buffer = new ArrayBuffer(44 + numSamples * 2);
-  const view = new DataView(buffer);
-  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples * 2, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, 'data');
-  view.setUint32(40, numSamples * 2, true);
-  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+// Generate a default 256x256 Data-URI PNG for MediaSession notification artwork
+// (Android/iOS notification bars reliably display Data-URIs, whereas blob: URLs often break notifications)
+function buildDefaultArtworkDataUri() {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 256, 256);
+    g.addColorStop(0, '#071b4a');
+    g.addColorStop(0.6, '#1552be');
+    g.addColorStop(1, '#38bdf8');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(104, 174, 24, 0, Math.PI * 2);
+    ctx.arc(168, 152, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(118, 72, 14, 102);
+    ctx.fillRect(182, 56, 14, 96);
+    ctx.beginPath();
+    ctx.moveTo(118, 72);
+    ctx.lineTo(196, 54);
+    ctx.lineTo(196, 74);
+    ctx.lineTo(118, 92);
+    ctx.closePath();
+    ctx.fill();
+    return c.toDataURL('image/png');
+  } catch {
+    return './icons/icon-192.png';
+  }
 }
 
-const SILENT_BRIDGE_URL = buildSilentWavUrl();
+const DEFAULT_ARTWORK_URI = buildDefaultArtworkDataUri();
 
 const state = {
   mode: 'none',
@@ -70,11 +79,11 @@ const state = {
   accessToken: localStorage.getItem(STORAGE_KEYS.token) || '',
   tokenExpiry: Number(localStorage.getItem(STORAGE_KEYS.expiry) || 0),
 
-  activeTab: 'drive',
-  favSubTab: 'fav',
+  drilled: false,
+  activeMenu: 'my-drive',
   currentFolderId: 'root',
-  currentFolderName: '我的雲端硬碟',
-  historyStack: [{ id: 'root', name: '我的雲端硬碟', type: 'folder' }],
+  currentFolderName: 'Music',
+  historyStack: [],
   recursive: false,
   searchQuery: '',
   sortBy: 'name-asc',
@@ -82,121 +91,107 @@ const state = {
   folders: [],
   tracks: [],
   filteredTracks: [],
-  currentCoverUrl: null,
+  currentCoverDataUri: null,
 
   queue: [],
   queueIndex: -1,
   currentTrack: null,
   isPlaying: false,
-  isBridging: false, // true while silent bridge holds OS audio session open
   shuffle: false,
-  repeat: 'off', // 'off' | 'all' | 'one'
+  repeat: 'all', // default to list repeat so background listening flows naturally
   speedIndex: 1,
-  playRequestId: 0,
+  playSeq: 0,
+  prewarmedIds: new Set(),
 
   favorites: safeJsonParse(localStorage.getItem(STORAGE_KEYS.favorites), {}),
   recent: safeJsonParse(localStorage.getItem(STORAGE_KEYS.recent), []),
   pinned: safeJsonParse(localStorage.getItem(STORAGE_KEYS.pinned), []),
 
-  audioCache: new Map(), // LRU max 5
-  inflightFetches: new Map(), // dedupe concurrent track fetches
-  imageCache: new Map(),
+  imageDataUriCache: new Map(),
+  fallbackBlobCache: new Map(),
 
   sleepMin: 0,
   sleepTimerId: null
 };
 
 const el = {
-  btnBack: document.getElementById('btn-back'),
-  pageTitle: document.getElementById('page-title'),
-  connPill: document.getElementById('conn-pill'),
-  btnToggleSearch: document.getElementById('btn-toggle-search'),
-  btnRefresh: document.getElementById('btn-refresh'),
-  searchBar: document.getElementById('search-bar'),
+  stage: document.getElementById('vita-stage'),
+  topbarTitle: document.getElementById('topbar-title'),
+  connBadge: document.getElementById('conn-badge'),
+  btnSearchToggle: document.getElementById('btn-search-toggle'),
+  btnTopRefresh: document.getElementById('btn-top-refresh'),
+  searchStrip: document.getElementById('search-strip'),
   searchInput: document.getElementById('search-input'),
-  btnClearSearch: document.getElementById('btn-clear-search'),
+  btnSearchClose: document.getElementById('btn-search-close'),
 
-  tabs: {
-    drive: document.getElementById('tab-drive'),
-    library: document.getElementById('tab-library'),
-    favorites: document.getElementById('tab-favorites'),
-    settings: document.getElementById('tab-settings')
-  },
-
-  welcomeCard: document.getElementById('welcome-card'),
-  btnWelcomeConnect: document.getElementById('btn-welcome-connect'),
-  btnWelcomeLocal: document.getElementById('btn-welcome-local'),
-  driveJumpBar: document.getElementById('drive-jump-bar'),
-  folderUrlInput: document.getElementById('folder-url-input'),
-  btnJumpFolder: document.getElementById('btn-jump-folder'),
-
-  folderHero: document.getElementById('folder-hero'),
-  heroCover: document.getElementById('hero-cover'),
-  heroLabel: document.getElementById('hero-label'),
-  heroName: document.getElementById('hero-name'),
-  heroStats: document.getElementById('hero-stats'),
-  btnPlayAll: document.getElementById('btn-play-all'),
-  btnShuffleAll: document.getElementById('btn-shuffle-all'),
-  btnPinFolder: document.getElementById('btn-pin-folder'),
-  chkRecursive: document.getElementById('chk-recursive'),
-
-  loadingBox: document.getElementById('loading-box'),
+  menuRows: document.querySelectorAll('.menu-row'),
+  localFilesInput: document.getElementById('local-files-input'),
+  loadingStrip: document.getElementById('loading-strip'),
   loadingText: document.getElementById('loading-text'),
-  foldersWrap: document.getElementById('folders-wrap'),
-  folderList: document.getElementById('folder-list'),
-  tracksWrap: document.getElementById('tracks-wrap'),
-  sortSelect: document.getElementById('sort-select'),
-  trackList: document.getElementById('track-list'),
-  emptyBox: document.getElementById('empty-box'),
-  emptyMsg: document.getElementById('empty-msg'),
 
-  pinnedList: document.getElementById('pinned-list'),
-  favTrackList: document.getElementById('fav-track-list'),
+  browserView: document.getElementById('browser-view'),
+  settingsView: document.getElementById('settings-view'),
+  folderBar: document.getElementById('folder-bar'),
+  folderStats: document.getElementById('folder-stats'),
+  btnPlayAll: document.getElementById('btn-play-all'),
+  btnShuffleFolder: document.getElementById('btn-shuffle-folder'),
+  btnPinFolder: document.getElementById('btn-pin-folder'),
+  foldersContainer: document.getElementById('folders-container'),
+  tracksContainer: document.getElementById('tracks-container'),
+  emptyState: document.getElementById('empty-state'),
+  emptyText: document.getElementById('empty-text'),
 
   redirectUriInput: document.getElementById('redirect-uri-input'),
   btnCopyUri: document.getElementById('btn-copy-uri'),
   clientIdInput: document.getElementById('client-id-input'),
   btnSaveLogin: document.getElementById('btn-save-login'),
   btnLogout: document.getElementById('btn-logout'),
+  folderUrlInput: document.getElementById('folder-url-input'),
+  btnJumpFolder: document.getElementById('btn-jump-folder'),
+  swStatusTag: document.getElementById('sw-status-tag'),
   chkEqMode: document.getElementById('chk-eq-mode'),
   eqControlsBox: document.getElementById('eq-controls-box'),
   eqPreset: document.getElementById('eq-preset'),
   eqSliders: document.querySelectorAll('.eq-bands input[type="range"]'),
-  btnPickLocal: document.getElementById('btn-pick-local'),
-  localFilesInput: document.getElementById('local-files-input'),
   btnForceUpdate: document.getElementById('btn-force-update'),
 
-  miniPlayer: document.getElementById('mini-player'),
-  miniProgressFill: document.getElementById('mini-progress-fill'),
-  miniOpenArea: document.getElementById('mini-open-area'),
-  miniCover: document.getElementById('mini-cover'),
-  miniTitle: document.getElementById('mini-title'),
-  miniSub: document.getElementById('mini-sub'),
-  btnMiniPlay: document.getElementById('btn-mini-play'),
-  btnMiniNext: document.getElementById('btn-mini-next'),
+  vitaNpTile: document.getElementById('vita-np-tile'),
+  tileCover: document.getElementById('tile-cover'),
+  tileEq: document.getElementById('tile-eq'),
+  btnCornerBack: document.getElementById('btn-corner-back'),
+  btnCornerMore: document.getElementById('btn-corner-more'),
 
-  npSheet: document.getElementById('now-playing-sheet'),
-  npBackdrop: document.getElementById('np-backdrop'),
-  btnNpClose: document.getElementById('btn-np-close'),
-  npFolderLabel: document.getElementById('np-folder-label'),
-  btnNpQueue: document.getElementById('btn-np-queue'),
+  npScreen: document.getElementById('np-screen'),
+  npArtSwipe: document.getElementById('np-art-swipe'),
   npArtBox: document.getElementById('np-art-box'),
+  npArtReflect: document.getElementById('np-art-reflect'),
+  npFolder: document.getElementById('np-folder'),
   npTitle: document.getElementById('np-title'),
-  npArtist: document.getElementById('np-artist'),
-  npFmtBadge: document.getElementById('np-fmt-badge'),
-  btnNpFav: document.getElementById('btn-np-fav'),
+  npTrackNum: document.getElementById('np-track-num'),
+  npFmt: document.getElementById('np-fmt'),
+  npTimeLabel: document.getElementById('np-time-label'),
+  vitaProgressFill: document.getElementById('vita-progress-fill'),
   npSeek: document.getElementById('np-seek'),
-  npTimeCur: document.getElementById('np-time-cur'),
-  npTimeTot: document.getElementById('np-time-tot'),
-  btnShuffle: document.getElementById('btn-shuffle'),
   btnPrev: document.getElementById('btn-prev'),
   btnPlay: document.getElementById('btn-play'),
   btnNext: document.getElementById('btn-next'),
+  btnNpFav: document.getElementById('btn-np-fav'),
+  npFavIco: document.getElementById('np-fav-ico'),
+  btnShuffle: document.getElementById('btn-shuffle'),
   btnRepeat: document.getElementById('btn-repeat'),
-  btnSpeed: document.getElementById('btn-speed'),
-  btnSleep: document.getElementById('btn-sleep'),
-  sleepLabel: document.getElementById('sleep-label'),
-  btnOpenQueue2: document.getElementById('btn-open-queue-2'),
+  npRepeatIco: document.getElementById('np-repeat-ico'),
+  npRepeatLbl: document.getElementById('np-repeat-lbl'),
+  btnNpQueue: document.getElementById('btn-np-queue'),
+  btnNpBack: document.getElementById('btn-np-back'),
+
+  optionsModal: document.getElementById('options-modal'),
+  btnCloseOptions: document.getElementById('btn-close-options'),
+  chkRecursive: document.getElementById('chk-recursive'),
+  sortSelect: document.getElementById('sort-select'),
+  btnOptQueue: document.getElementById('btn-opt-queue'),
+  btnOptSpeed: document.getElementById('btn-opt-speed'),
+  btnOptSleep: document.getElementById('btn-opt-sleep'),
+  btnOptSettings: document.getElementById('btn-opt-settings'),
 
   queueModal: document.getElementById('queue-modal'),
   queueTitle: document.getElementById('queue-title'),
@@ -208,10 +203,9 @@ const el = {
   audio: document.getElementById('audio-el')
 };
 
-// Optional Web Audio EQ (kept off by default so iOS/Android background playback stays pure native)
+// Optional Web Audio EQ (opt-in)
 let audioCtx = null;
 let eqFilters = [];
-
 function enableEqGraph() {
   if (audioCtx) {
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -235,10 +229,10 @@ function enableEqGraph() {
 }
 
 // ==========================================
-// Helpers
+// Utilities
 // ==========================================
-function safeJsonParse(raw, fallback) {
-  try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
+function safeJsonParse(raw, fb) {
+  try { return raw ? JSON.parse(raw) : fb; } catch { return fb; }
 }
 
 let toastTimer = null;
@@ -263,11 +257,11 @@ function isAudio(name, mime = '') {
   return AUDIO_EXTS.has(getExt(name));
 }
 
-function formatTime(sec) {
-  if (!isFinite(sec) || sec < 0) return '0:00';
+function formatMMSS(sec) {
+  if (!isFinite(sec) || sec < 0) return '00:00';
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
+  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 function parseFolderId(raw) {
@@ -291,27 +285,75 @@ function getRedirectUri() {
   return window.location.origin + window.location.pathname;
 }
 
-function setPlayIcons(mode) {
-  // mode: 'play' | 'pause' | 'loading'
-  if (mode === 'loading') {
-    el.btnPlay.innerHTML = ICONS.spinner;
-    el.btnMiniPlay.innerHTML = ICONS.spinner;
-  } else if (mode === 'pause') {
-    el.btnPlay.innerHTML = ICONS.pauseLg;
-    el.btnMiniPlay.innerHTML = ICONS.pause;
-  } else {
-    el.btnPlay.innerHTML = ICONS.playLg;
-    el.btnMiniPlay.innerHTML = ICONS.play;
-  }
+// Sync OAuth token to Service Worker so /drive-stream/:id works in background
+function syncTokenToSW() {
+  if (!('serviceWorker' in navigator)) return;
+  const send = (target) => {
+    if (target && state.accessToken) {
+      target.postMessage({ type: 'SET_TOKEN', token: state.accessToken });
+    }
+  };
+  send(navigator.serviceWorker.controller);
+  navigator.serviceWorker.ready.then((reg) => send(reg.active)).catch(() => {});
+  updateSwStatus();
+}
+
+function isSwStreamingReady() {
+  return Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller && state.accessToken);
+}
+
+function updateSwStatus() {
+  if (!el.swStatusTag) return;
+  el.swStatusTag.textContent = isSwStreamingReady() ? '即時串流就緒' : '等待啟用';
+}
+
+// Convert Drive image blob into a 256x256 Data URI PNG (safe for Android/iOS MediaSession notification!)
+async function fetchImageAsDataUri(fileId) {
+  if (state.imageDataUriCache.has(fileId)) return state.imageDataUriCache.get(fileId);
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${state.accessToken}` } }
+  );
+  if (!res.ok) throw new Error('Image fetch failed');
+  const blob = await res.blob();
+  const dataUri = await blobToSquareDataUri(blob, 256);
+  state.imageDataUriCache.set(fileId, dataUri);
+  return dataUri;
+}
+
+function blobToSquareDataUri(blob, size = 256) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
 }
 
 // ==========================================
-// OAuth 2.0 & Google Drive API v3
+// OAuth & Google Drive API v3
 // ==========================================
 function startGoogleLogin() {
   if (!state.clientId) {
-    switchTab('settings');
-    showToast('請先在設定頁填入 Google OAuth Client ID');
+    openSettingsView();
+    showToast('請先填入 Google OAuth Client ID');
     return;
   }
   const params = new URLSearchParams({
@@ -345,15 +387,15 @@ function checkOAuthCallback() {
 async function driveJson(url) {
   if (!state.accessToken || Date.now() > state.tokenExpiry) {
     showToast('登入已過期，請重新登入 Google');
-    switchTab('settings');
+    openSettingsView();
     throw new Error('AUTH_EXPIRED');
   }
   const res = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
   if (res.status === 401) {
     state.accessToken = '';
     localStorage.removeItem(STORAGE_KEYS.token);
-    showToast('憑證已過期，請重新登入');
-    switchTab('settings');
+    showToast('登入憑證已過期，請重新登入');
+    openSettingsView();
     throw new Error('AUTH_401');
   }
   if (!res.ok) throw new Error(`Drive API (${res.status})`);
@@ -382,41 +424,6 @@ async function driveQueryAll(q) {
   return files;
 }
 
-async function fetchDriveBlob(fileId, cacheMap, maxSize = 5) {
-  if (cacheMap.has(fileId)) return cacheMap.get(fileId);
-  if (cacheMap === state.audioCache && state.inflightFetches.has(fileId)) {
-    return state.inflightFetches.get(fileId);
-  }
-
-  const task = (async () => {
-    const res = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
-      { headers: { Authorization: `Bearer ${state.accessToken}` } }
-    );
-    if (!res.ok) throw new Error(`下載失敗 (${res.status})`);
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    cacheMap.set(fileId, url);
-
-    if (cacheMap.size > maxSize) {
-      for (const key of cacheMap.keys()) {
-        if (key !== state.currentTrack?.id) {
-          URL.revokeObjectURL(cacheMap.get(key));
-          cacheMap.delete(key);
-          break;
-        }
-      }
-    }
-    return url;
-  })();
-
-  if (cacheMap === state.audioCache) {
-    state.inflightFetches.set(fileId, task);
-    task.finally(() => state.inflightFetches.delete(fileId));
-  }
-  return task;
-}
-
 function mapTrack(file, folderName, coverFileId = null) {
   return {
     id: file.id,
@@ -432,17 +439,46 @@ function mapTrack(file, folderName, coverFileId = null) {
 }
 
 // ==========================================
-// Drive Views & Local Files
+// Vita Navigation & Views
 // ==========================================
-function setLoading(show, msg = '正在讀取資料夾...') {
-  el.loadingText.textContent = msg;
-  el.loadingBox.classList.toggle('hidden', !show);
+function setDrilled(isDrilled, title = 'Music') {
+  state.drilled = isDrilled;
+  el.stage.classList.toggle('drilled', isDrilled);
+  el.topbarTitle.textContent = title;
+  el.btnCornerBack.classList.toggle('hidden', !isDrilled && state.historyStack.length === 0);
+}
+
+function highlightMenu(action) {
+  state.activeMenu = action;
+  el.menuRows.forEach((r) => r.classList.toggle('active', r.dataset.action === action));
+}
+
+function setLoading(show, text = '正在讀取 Google Drive...') {
+  el.loadingText.textContent = text;
+  el.loadingStrip.classList.toggle('hidden', !show);
+}
+
+function openSettingsView() {
+  highlightMenu('settings');
+  el.browserView.classList.add('hidden');
+  el.settingsView.classList.remove('hidden');
+  state.historyStack = [{ type: 'settings', name: '連線與設定' }];
+  setDrilled(true, '連線與設定');
+}
+
+function showBrowserView() {
+  el.settingsView.classList.add('hidden');
+  el.browserView.classList.remove('hidden');
 }
 
 async function openDriveFolder(folderId, folderName = null, pushHistory = true) {
-  if (state.mode !== 'drive') { switchTab('settings'); return; }
-  switchTab('drive');
-  setLoading(true, '正在讀取 Google Drive...');
+  if (state.mode !== 'drive') {
+    openSettingsView();
+    showToast('請先連線 Google Drive 帳號');
+    return;
+  }
+  showBrowserView();
+  setLoading(true, '正在讀取資料夾...');
   try {
     if (!folderName) {
       if (folderId === 'root') folderName = '我的雲端硬碟';
@@ -457,9 +493,10 @@ async function openDriveFolder(folderId, folderName = null, pushHistory = true) 
     if (pushHistory) {
       const top = state.historyStack[state.historyStack.length - 1];
       if (!top || top.id !== folderId) {
-        state.historyStack.push({ id: folderId, name: folderName, type: 'folder' });
+        state.historyStack.push({ type: 'folder', id: folderId, name: folderName });
       }
     }
+    setDrilled(true, folderName);
 
     const items = await driveQueryAll(`'${folderId}' in parents and trashed = false`);
     const folders = [];
@@ -468,7 +505,7 @@ async function openDriveFolder(folderId, folderName = null, pushHistory = true) 
 
     for (const item of items) {
       if (item.mimeType === 'application/vnd.google-apps.folder') {
-        folders.push({ id: item.id, name: item.name });
+        folders.push({ id: item.id, name: item.name, sub: 'Google Drive 資料夾' });
       } else if (isAudio(item.name, item.mimeType)) {
         tracks.push(mapTrack(item, folderName));
       } else if (item.mimeType?.startsWith('image/') && (!coverFile || COVER_REGEX.test(item.name))) {
@@ -488,15 +525,14 @@ async function openDriveFolder(folderId, folderName = null, pushHistory = true) 
 
     if (coverFile) {
       tracks.forEach((t) => { if (!t.coverFileId) t.coverFileId = coverFile.id; });
-      try { state.currentCoverUrl = await fetchDriveBlob(coverFile.id, state.imageCache, 12); }
-      catch { state.currentCoverUrl = null; }
+      fetchImageAsDataUri(coverFile.id).then((uri) => { state.currentCoverDataUri = uri; }).catch(() => {});
     } else {
-      state.currentCoverUrl = null;
+      state.currentCoverDataUri = null;
     }
 
     state.folders = folders;
     state.tracks = tracks;
-    renderDriveView('GOOGLE DRIVE 資料夾', folderName);
+    renderBrowser();
   } catch (err) {
     if (!err.message.startsWith('AUTH')) showToast(`讀取失敗：${err.message}`);
   } finally {
@@ -504,34 +540,87 @@ async function openDriveFolder(folderId, folderName = null, pushHistory = true) 
   }
 }
 
-async function openQuickView(kind) {
-  if (state.mode !== 'drive') {
-    showToast('請先連線 Google Drive');
-    switchTab('settings');
+async function handleMenuAction(action) {
+  highlightMenu(action);
+
+  if (action === 'settings') {
+    openSettingsView();
     return;
   }
-  switchTab('drive');
-  if (kind === 'my-drive') {
-    state.historyStack = [{ id: 'root', name: '我的雲端硬碟', type: 'folder' }];
+  if (action === 'local') {
+    el.localFilesInput.click();
+    return;
+  }
+
+  showBrowserView();
+
+  if (action === 'playlists') {
+    state.historyStack = [{ type: 'menu', id: 'playlists', name: '播放目錄' }];
+    state.currentFolderId = 'playlists';
+    state.currentFolderName = '播放目錄';
+    state.folders = state.pinned.map((p) => ({ id: p.id, name: p.name, sub: '已釘選資料夾' }));
+    state.tracks = [];
+    setDrilled(true, '播放目錄');
+    renderBrowser();
+    return;
+  }
+
+  if (action === 'favorites') {
+    state.historyStack = [{ type: 'menu', id: 'favorites', name: '我的最愛' }];
+    state.currentFolderId = 'favorites';
+    state.currentFolderName = '我的最愛';
+    state.folders = [];
+    state.tracks = Object.values(state.favorites);
+    setDrilled(true, '我的最愛');
+    renderBrowser();
+    return;
+  }
+
+  if (action === 'recent') {
+    state.historyStack = [{ type: 'menu', id: 'recent', name: '最近播放' }];
+    state.currentFolderId = 'recent';
+    state.currentFolderName = '最近播放';
+    state.folders = [];
+    state.tracks = [...state.recent];
+    setDrilled(true, '最近播放');
+    renderBrowser();
+    return;
+  }
+
+  if (state.mode !== 'drive') {
+    openSettingsView();
+    showToast('請先連線 Google Drive');
+    return;
+  }
+
+  if (action === 'my-drive') {
+    state.historyStack = [{ type: 'folder', id: 'root', name: '我的雲端硬碟' }];
     return openDriveFolder('root', '我的雲端硬碟', false);
   }
 
-  setLoading(true, '正在載入清單...');
+  setLoading(true, '正在載入音樂庫...');
   try {
     let q = '';
     let title = '';
-    if (kind === 'shared') { q = 'sharedWithMe = true and trashed = false'; title = '與我共用'; }
-    else if (kind === 'starred') { q = 'starred = true and trashed = false'; title = '已加星號'; }
-    else if (kind === 'all-audio') { q = "mimeType contains 'audio/' and trashed = false"; title = '所有音訊檔'; }
+    if (action === 'shared') { q = 'sharedWithMe = true and trashed = false'; title = '與我共用'; }
+    else { q = "mimeType contains 'audio/' and trashed = false"; title = action === 'shuffle-all' ? '隨機播放 (全部)' : '所有歌曲'; }
 
-    state.historyStack = [{ id: kind, name: title, type: 'quick' }];
-    state.currentFolderId = kind;
+    state.historyStack = [{ type: 'menu', id: action, name: title }];
+    state.currentFolderId = action;
     state.currentFolderName = title;
+    setDrilled(true, title);
+
     const items = await driveQueryAll(q);
-    state.folders = items.filter((i) => i.mimeType === 'application/vnd.google-apps.folder').map((i) => ({ id: i.id, name: i.name }));
+    state.folders = items.filter((i) => i.mimeType === 'application/vnd.google-apps.folder').map((i) => ({ id: i.id, name: i.name, sub: '資料夾' }));
     state.tracks = items.filter((i) => isAudio(i.name, i.mimeType)).map((i) => mapTrack(i, title));
-    state.currentCoverUrl = null;
-    renderDriveView('GOOGLE DRIVE', title);
+    renderBrowser();
+
+    if (action === 'shuffle-all' && state.filteredTracks.length) {
+      state.shuffle = true;
+      el.btnShuffle.classList.add('active');
+      playFromList(state.filteredTracks, Math.floor(Math.random() * state.filteredTracks.length));
+      openNowPlaying();
+    }
   } catch (err) {
     if (!err.message.startsWith('AUTH')) showToast(`載入失敗：${err.message}`);
   } finally {
@@ -539,101 +628,50 @@ async function openQuickView(kind) {
   }
 }
 
-function handleLocalFiles(fileList) {
+async function handleLocalFiles(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
-  let coverUrl = null;
+  let coverDataUri = null;
   const tracks = [];
   for (const f of files) {
-    if (f.type.startsWith('image/') && !coverUrl) coverUrl = URL.createObjectURL(f);
-    else if (isAudio(f.name, f.type)) {
+    if (f.type.startsWith('image/') && !coverDataUri) {
+      try { coverDataUri = await blobToSquareDataUri(f, 256); } catch {}
+    } else if (isAudio(f.name, f.type)) {
       tracks.push({
         id: `local:${f.name}:${f.size}`,
         source: 'local',
         blobUrl: URL.createObjectURL(f),
         name: f.name,
         title: cleanTitle(f.name),
-        folderName: '手機本機檔案',
+        folderName: '本機音訊',
         ext: getExt(f.name) || 'audio',
         size: f.size,
         modifiedTime: new Date(f.lastModified).toISOString(),
-        coverUrl: null
+        coverDataUri: null
       });
     }
   }
   if (!tracks.length) return showToast('未找到支援的音訊檔案');
-  if (coverUrl) tracks.forEach((t) => (t.coverUrl = coverUrl));
+  if (coverDataUri) tracks.forEach((t) => (t.coverDataUri = coverDataUri));
 
   state.mode = 'local';
   state.folders = [];
   state.tracks = tracks;
-  state.currentCoverUrl = coverUrl;
-  state.historyStack = [{ id: 'local', name: '手機本機檔案', type: 'local' }];
+  state.currentCoverDataUri = coverDataUri;
+  state.currentFolderId = 'local';
+  state.currentFolderName = '本機音訊';
+  state.historyStack = [{ type: 'local', id: 'local', name: '本機音訊' }];
   updateConnBadge();
-  switchTab('drive');
-  renderDriveView('本機試用模式', '手機本機音樂');
-  showToast(`已載入 ${tracks.length} 首本機歌曲`);
+  showBrowserView();
+  setDrilled(true, '本機音訊');
+  renderBrowser();
+  showToast(`已載入 ${tracks.length} 首本機樂曲`);
 }
 
 // ==========================================
-// Rendering
+// Render Lists
 // ==========================================
-function switchTab(tab) {
-  state.activeTab = tab;
-  Object.entries(el.tabs).forEach(([k, node]) => node.classList.toggle('hidden', k !== tab));
-  document.querySelectorAll('.bnav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-
-  const titles = {
-    drive: state.currentFolderName || 'DriveStream',
-    library: '音樂庫',
-    favorites: '收藏與紀錄',
-    settings: '設定'
-  };
-  el.pageTitle.textContent = titles[tab];
-  el.btnBack.classList.toggle('hidden', tab !== 'drive' || state.historyStack.length <= 1);
-
-  if (tab === 'library') renderPinned();
-  if (tab === 'favorites') renderFavoritesTab();
-}
-
-function updateConnBadge() {
-  if (state.mode === 'drive') {
-    el.connPill.textContent = '已連線 Google Drive';
-    el.connPill.className = 'conn-pill connected';
-    el.btnLogout.classList.remove('hidden');
-  } else if (state.mode === 'local') {
-    el.connPill.textContent = '本機檔案模式';
-    el.connPill.className = 'conn-pill local';
-    el.btnLogout.classList.add('hidden');
-  } else {
-    el.connPill.textContent = '尚未連線';
-    el.connPill.className = 'conn-pill';
-    el.btnLogout.classList.add('hidden');
-  }
-}
-
-function renderDriveView(label, name) {
-  el.welcomeCard.classList.add('hidden');
-  el.driveJumpBar.classList.toggle('hidden', state.mode !== 'drive');
-  el.folderHero.classList.remove('hidden');
-  el.pageTitle.textContent = name;
-  el.btnBack.classList.toggle('hidden', state.historyStack.length <= 1);
-
-  el.heroLabel.textContent = label;
-  el.heroName.textContent = name;
-  el.heroCover.innerHTML = state.currentCoverUrl ? `<img src="${state.currentCoverUrl}" alt="cover" />` : ICONS.noteXl;
-
-  const canPin = state.mode === 'drive' && !['root', 'shared', 'starred', 'all-audio'].includes(state.currentFolderId);
-  el.btnPinFolder.classList.toggle('hidden', !canPin);
-  if (canPin) {
-    const pinned = state.pinned.some((p) => p.id === state.currentFolderId);
-    el.btnPinFolder.classList.toggle('pinned', pinned);
-  }
-
-  applyFilterAndSort();
-}
-
-function applyFilterAndSort() {
+function renderBrowser() {
   const q = state.searchQuery.trim().toLowerCase();
   const folders = q ? state.folders.filter((f) => f.name.toLowerCase().includes(q)) : state.folders;
   let tracks = q ? state.tracks.filter((t) => t.title.toLowerCase().includes(q)) : [...state.tracks];
@@ -644,238 +682,233 @@ function applyFilterAndSort() {
     return (b.modifiedTime || '').localeCompare(a.modifiedTime || '');
   });
   state.filteredTracks = tracks;
-  el.heroStats.textContent = `${tracks.length} 首曲目 · ${folders.length} 個子資料夾`;
 
-  el.foldersWrap.classList.toggle('hidden', folders.length === 0);
-  el.folderList.innerHTML = '';
-  folders.forEach((f) => {
-    const div = document.createElement('div');
-    div.className = 'folder-card';
-    div.innerHTML = `<span class="folder-ico">${ICONS.folder}</span><span class="folder-card-name">${escapeHtml(f.name)}</span>`;
-    div.addEventListener('click', () => openDriveFolder(f.id, f.name, true));
-    el.folderList.appendChild(div);
-  });
+  const showBar = tracks.length > 0 || (state.mode === 'drive' && !['root', 'playlists', 'favorites', 'recent', 'shared', 'all-audio', 'shuffle-all'].includes(state.currentFolderId));
+  el.folderBar.classList.toggle('hidden', !showBar);
+  el.folderStats.textContent = `${tracks.length} 首樂曲${folders.length ? ` · ${folders.length} 個資料夾` : ''}`;
 
-  el.tracksWrap.classList.toggle('hidden', tracks.length === 0);
-  renderTrackListInto(el.trackList, tracks);
-  el.emptyBox.classList.toggle('hidden', folders.length > 0 || tracks.length > 0);
-}
-
-function renderTrackListInto(container, tracks) {
-  container.innerHTML = '';
-  if (!tracks.length) {
-    container.innerHTML = `<div class="empty-box"><div class="empty-ico">${ICONS.noteXl}</div><p>目前沒有曲目</p></div>`;
-    return;
+  const canPin = state.mode === 'drive' && !['root', 'playlists', 'favorites', 'recent', 'shared', 'all-audio', 'shuffle-all', 'local'].includes(state.currentFolderId);
+  el.btnPinFolder.classList.toggle('hidden', !canPin);
+  if (canPin) {
+    el.btnPinFolder.classList.toggle('pinned', state.pinned.some((p) => p.id === state.currentFolderId));
   }
 
+  // Render Folders (Vita Playlist Row style)
+  el.foldersContainer.innerHTML = '';
+  folders.forEach((f, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'vita-row folder-row';
+    btn.style.animationDelay = `${Math.min(idx * 22, 240)}ms`;
+    btn.innerHTML = `
+      <div class="vita-folder-thumb">${ICONS.folder}</div>
+      <div class="row-text">
+        <div class="row-title">${escapeHtml(f.name)}</div>
+        <div class="row-sub">${escapeHtml(f.sub || '資料夾')}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => openDriveFolder(f.id, f.name, true));
+    el.foldersContainer.appendChild(btn);
+  });
+
+  // Render Songs (Vita Teardrop Number Badge style)
+  el.tracksContainer.innerHTML = '';
   tracks.forEach((t, idx) => {
     const isCur = state.currentTrack?.id === t.id;
     const isFav = Boolean(state.favorites[t.id]);
     const lossless = ['flac', 'wav', 'alac', 'aiff'].includes(t.ext);
-    const row = document.createElement('div');
-    row.className = `track-item${isCur ? ' playing' : ''}`;
-    const numHtml = isCur && state.isPlaying
+    const numContent = isCur && state.isPlaying
       ? `<div class="wave-bars"><span></span><span></span><span></span></div>`
       : `${idx + 1}`;
+
+    const row = document.createElement('div');
+    row.className = `vita-row track-row${isCur ? ' playing' : ''}`;
+    row.style.animationDelay = `${Math.min(idx * 18, 260)}ms`;
     row.innerHTML = `
-      <span class="ti-num">${numHtml}</span>
-      <div class="ti-info">
-        <div class="ti-title">${escapeHtml(t.title)}</div>
-        <div class="ti-sub">
-          <span class="fmt-badge${lossless ? ' lossless' : ''}">${escapeHtml(t.ext)}</span>
+      <div class="vita-leaf-badge">${numContent}</div>
+      <div class="row-text">
+        <div class="row-title">${escapeHtml(t.title)}</div>
+        <div class="row-sub">
+          <span class="fmt-pill${lossless ? ' lossless' : ''}">${escapeHtml(t.ext)}</span>
           <span>${escapeHtml(t.folderName)}</span>
         </div>
       </div>
-      <button class="ti-btn btn-fav${isFav ? ' fav' : ''}" aria-label="最愛">${isFav ? ICONS.heartFilled : ICONS.heart}</button>
+      <button class="row-fav-btn${isFav ? ' fav' : ''}" aria-label="最愛">${isFav ? ICONS.heartFilled : ICONS.heart}</button>
     `;
     row.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-fav')) return;
+      if (e.target.closest('.row-fav-btn')) return;
       playFromList(tracks, idx);
     });
-    row.querySelector('.btn-fav').addEventListener('click', () => toggleFav(t));
-    container.appendChild(row);
+    row.querySelector('.row-fav-btn').addEventListener('click', () => toggleFav(t));
+    el.tracksContainer.appendChild(row);
   });
-}
 
-function renderPinned() {
-  el.pinnedList.innerHTML = '';
-  if (!state.pinned.length) {
-    el.pinnedList.innerHTML = `<p class="card-desc">在資料夾頁面點擊釘選按鈕，即可把常聽的資料夾固定在這裡。</p>`;
-    return;
-  }
-  state.pinned.forEach((p) => {
-    const card = document.createElement('div');
-    card.className = 'pin-card';
-    card.innerHTML = `<div class="pin-left"><span class="folder-ico">${ICONS.folder}</span><span>${escapeHtml(p.name)}</span></div><button class="text-btn btn-unpin">移除</button>`;
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-unpin')) {
-        state.pinned = state.pinned.filter((x) => x.id !== p.id);
-        localStorage.setItem(STORAGE_KEYS.pinned, JSON.stringify(state.pinned));
-        renderPinned();
-        return;
-      }
-      state.historyStack = [{ id: 'root', name: '我的雲端硬碟', type: 'folder' }, { id: p.id, name: p.name, type: 'folder' }];
-      openDriveFolder(p.id, p.name, false);
-    });
-    el.pinnedList.appendChild(card);
-  });
-}
-
-function renderFavoritesTab() {
-  const list = state.favSubTab === 'fav' ? Object.values(state.favorites) : state.recent;
-  renderTrackListInto(el.favTrackList, list);
+  el.emptyState.classList.toggle('hidden', folders.length > 0 || tracks.length > 0);
 }
 
 function renderQueue() {
   el.queueTitle.textContent = `待播清單 (${state.queue.length})`;
   el.queueList.innerHTML = '';
   state.queue.forEach((t, i) => {
-    const row = document.createElement('div');
-    row.className = `q-row${i === state.queueIndex ? ' current' : ''}`;
-    row.innerHTML = `<span>${i === state.queueIndex ? ICONS.play : i + 1}</span><span class="q-title">${escapeHtml(t.title)}</span>`;
-    row.addEventListener('click', () => {
+    const item = document.createElement('div');
+    item.className = `q-item${i === state.queueIndex ? ' current' : ''}`;
+    item.innerHTML = `<span>${i + 1}</span><span class="q-name">${escapeHtml(t.title)}</span>`;
+    item.addEventListener('click', () => {
       state.queueIndex = i;
       playTrack(t);
     });
-    el.queueList.appendChild(row);
+    el.queueList.appendChild(item);
   });
 }
 
 // ==========================================
-// Background-Resilient Playback Engine
+// Native HTTP Range Streaming Playback Engine
 // ==========================================
 function playFromList(list, idx) {
   state.queue = [...list];
   state.queueIndex = idx;
   renderQueue();
-  playTrack(state.queue[idx], false);
+  playTrack(state.queue[idx]);
 }
 
-function getReadyAudioUrlSync(track) {
-  if (!track) return null;
+function getStreamUrlForTrack(track) {
   if (track.source === 'local') return track.blobUrl;
-  return state.audioCache.get(track.id) || null;
+  if (isSwStreamingReady()) {
+    return `./drive-stream/${encodeURIComponent(track.id)}`;
+  }
+  return null;
 }
 
-function playTrack(track, fromBackgroundEnded = false) {
+async function fetchFallbackBlob(fileId) {
+  if (state.fallbackBlobCache.has(fileId)) return state.fallbackBlobCache.get(fileId);
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${state.accessToken}` } }
+  );
+  if (!res.ok) throw new Error(`下載失敗 (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  state.fallbackBlobCache.set(fileId, url);
+  if (state.fallbackBlobCache.size > 3) {
+    const oldest = state.fallbackBlobCache.keys().next().value;
+    URL.revokeObjectURL(state.fallbackBlobCache.get(oldest));
+    state.fallbackBlobCache.delete(oldest);
+  }
+  return url;
+}
+
+// Pre-warm TCP/HTTP range connection for the next track so switching is instantaneous
+function prewarmNextTrack() {
+  if (state.mode !== 'drive' || state.queue.length < 2) return;
+  const nextIdx = getNextIndex(false);
+  const next = state.queue[nextIdx];
+  if (!next || next.source !== 'drive' || state.prewarmedIds.has(next.id)) return;
+  state.prewarmedIds.add(next.id);
+
+  if (isSwStreamingReady()) {
+    // Warm up just the first 256KB via SW Range proxy so Google Drive edge caches & connection are hot
+    fetch(`./drive-stream/${encodeURIComponent(next.id)}`, {
+      headers: { Range: 'bytes=0-262143' }
+    }).catch(() => {});
+  } else {
+    fetchFallbackBlob(next.id).catch(() => {});
+  }
+}
+
+function playTrack(track) {
   if (!track) return;
-  const reqId = ++state.playRequestId;
+  const seq = ++state.playSeq;
   state.currentTrack = track;
-  el.miniPlayer.classList.remove('hidden');
 
-  el.miniTitle.textContent = track.title;
+  el.vitaNpTile.classList.remove('hidden');
   el.npTitle.textContent = track.title;
-  el.npArtist.textContent = track.folderName || 'Google Drive';
-  el.npFolderLabel.textContent = track.folderName || 'Google Drive';
-  el.npFmtBadge.textContent = track.ext.toUpperCase();
-  el.npFmtBadge.classList.remove('hidden');
-  updateFavIcons();
+  el.npFolder.textContent = track.folderName || 'Google Drive';
+  el.npTrackNum.textContent = `${state.queueIndex + 1}`;
+  el.npFmt.textContent = track.ext.toUpperCase();
+  el.btnPlay.innerHTML = ICONS.spinner;
+  updateFavUI();
 
-  // FAST PATH (Synchronous): If the track is already prefetched in RAM or local,
-  // start playback IMMEDIATELY with ZERO awaits so iOS/Android background audio session never drops!
-  const readyUrl = getReadyAudioUrlSync(track);
-  if (readyUrl) {
-    state.isBridging = false;
-    el.audio.loop = false;
-    if (el.chkEqMode.checked) enableEqGraph();
-    el.audio.src = readyUrl;
+  if (el.chkEqMode.checked) enableEqGraph();
+
+  // Keep token fresh in SW before setting audio.src
+  syncTokenToSW();
+
+  const streamUrl = getStreamUrlForTrack(track);
+  if (streamUrl) {
+    // SYNCHRONOUS Range Streaming — starts immediately without awaiting full download!
+    el.audio.src = streamUrl;
     el.audio.playbackRate = SPEEDS[state.speedIndex];
-    const playPromise = el.audio.play();
-    finalizePlaybackUI(track, playPromise, reqId);
-    return;
+    const p = el.audio.play();
+    afterPlayTriggered(track, p, seq);
+  } else {
+    // Fallback if SW hasn't claimed page yet on very first load
+    fetchFallbackBlob(track.id)
+      .then((blobUrl) => {
+        if (seq !== state.playSeq) return;
+        el.audio.src = blobUrl;
+        el.audio.playbackRate = SPEEDS[state.speedIndex];
+        const p = el.audio.play();
+        afterPlayTriggered(track, p, seq);
+      })
+      .catch((err) => {
+        if (seq !== state.playSeq) return;
+        state.isPlaying = false;
+        el.btnPlay.innerHTML = ICONS.play;
+        showToast(`無法播放：${err.message}`);
+      });
   }
-
-  // SLOW PATH (Needs network fetch):
-  // If we are transitioning in the background, synchronously play a tiny silent WAV loop
-  // to keep the OS media session alive so mobile OS won't suspend our fetch()!
-  setPlayIcons('loading');
-  el.miniSub.textContent = '載入串流中...';
-
-  if (fromBackgroundEnded) {
-    state.isBridging = true;
-    el.audio.src = SILENT_BRIDGE_URL;
-    el.audio.loop = true;
-    el.audio.play().catch(() => {});
-  }
-
-  fetchDriveBlob(track.id, state.audioCache, 5)
-    .then((audioUrl) => {
-      if (reqId !== state.playRequestId) return;
-      state.isBridging = false;
-      el.audio.loop = false;
-      if (el.chkEqMode.checked) enableEqGraph();
-      el.audio.src = audioUrl;
-      el.audio.playbackRate = SPEEDS[state.speedIndex];
-      const playPromise = el.audio.play();
-      finalizePlaybackUI(track, playPromise, reqId);
-    })
-    .catch((err) => {
-      if (reqId !== state.playRequestId) return;
-      state.isBridging = false;
-      el.audio.loop = false;
-      state.isPlaying = false;
-      setPlayIcons('play');
-      el.miniSub.textContent = '播放失敗';
-      showToast(`無法播放：${err.message}`);
-    });
 }
 
-function finalizePlaybackUI(track, playPromise, reqId) {
-  // Update artwork asynchronously AFTER audio.play() has already been kicked off
-  const cachedArt = track.coverUrl || state.currentCoverUrl || (track.coverFileId ? state.imageCache.get(track.coverFileId) : null);
+function afterPlayTriggered(track, playPromise, seq) {
+  // Immediately set MediaSession metadata with guaranteed Data-URI artwork
+  const cachedArt = track.coverDataUri || state.currentCoverDataUri || (track.coverFileId ? state.imageDataUriCache.get(track.coverFileId) : null);
   applyArtwork(cachedArt);
-  updateMediaSession(track, cachedArt);
+  updateMediaSession(track, cachedArt || DEFAULT_ARTWORK_URI);
 
   if (!cachedArt && track.coverFileId && state.mode === 'drive') {
-    fetchDriveBlob(track.coverFileId, state.imageCache, 12)
-      .then((artUrl) => {
-        if (reqId !== state.playRequestId) return;
-        applyArtwork(artUrl);
-        updateMediaSession(track, artUrl);
+    fetchImageAsDataUri(track.coverFileId)
+      .then((uri) => {
+        if (seq !== state.playSeq) return;
+        applyArtwork(uri);
+        updateMediaSession(track, uri);
       })
       .catch(() => {});
   }
 
   Promise.resolve(playPromise)
     .then(() => {
-      if (reqId !== state.playRequestId) return;
+      if (seq !== state.playSeq) return;
       state.isPlaying = true;
-      setPlayIcons('pause');
-      el.miniSub.textContent = `${track.folderName} · ${track.ext.toUpperCase()}`;
+      el.btnPlay.innerHTML = ICONS.pause;
+      el.tileEq.classList.remove('paused');
+
+      // Explicitly force notification bar to stay alive in 'playing' state!
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
 
       state.recent = [track, ...state.recent.filter((x) => x.id !== track.id)].slice(0, 40);
       localStorage.setItem(STORAGE_KEYS.recent, JSON.stringify(state.recent));
-
-      if (state.activeTab === 'drive') renderTrackListInto(el.trackList, state.filteredTracks);
+      renderBrowser();
       renderQueue();
-      prefetchUpcoming(2);
     })
     .catch((err) => {
-      if (reqId !== state.playRequestId) return;
+      if (seq !== state.playSeq) return;
       state.isPlaying = false;
-      setPlayIcons('play');
-      el.miniSub.textContent = '請點擊播放';
+      el.btnPlay.innerHTML = ICONS.play;
+      el.tileEq.classList.add('paused');
       showToast(`播放受阻：${err.message}`);
     });
 }
 
-function applyArtwork(artUrl) {
-  el.miniCover.innerHTML = artUrl ? `<img src="${artUrl}" alt="cover" />` : ICONS.note;
-  el.npArtBox.innerHTML = artUrl ? `<img src="${artUrl}" alt="cover" />` : ICONS.noteXxl;
-  el.npBackdrop.style.backgroundImage = artUrl ? `url("${artUrl}")` : '';
-}
-
-function prefetchUpcoming(count = 2) {
-  if (state.mode !== 'drive' || state.queue.length < 2) return;
-  let cursor = state.queueIndex;
-  for (let i = 0; i < count; i++) {
-    const nextIdx = (cursor + 1) < state.queue.length ? cursor + 1 : (state.repeat === 'all' ? 0 : -1);
-    if (nextIdx < 0 || nextIdx === state.queueIndex) break;
-    const t = state.queue[nextIdx];
-    if (t && t.source === 'drive' && !state.audioCache.has(t.id)) {
-      fetchDriveBlob(t.id, state.audioCache, 5).catch(() => {});
-    }
-    cursor = nextIdx;
+function applyArtwork(dataUri) {
+  if (dataUri) {
+    el.npArtBox.innerHTML = `<img src="${dataUri}" alt="cover" />`;
+    el.npArtReflect.style.backgroundImage = `url("${dataUri}")`;
+    el.tileCover.innerHTML = `<img src="${dataUri}" alt="cover" />`;
+  } else {
+    el.npArtBox.innerHTML = ICONS.noteXxl;
+    el.npArtReflect.style.backgroundImage = '';
+    el.tileCover.innerHTML = ICONS.noteLg;
   }
 }
 
@@ -897,58 +930,58 @@ function playNext(auto = false) {
   const idx = getNextIndex(auto);
   if (idx < 0) {
     state.isPlaying = false;
-    setPlayIcons('play');
+    el.btnPlay.innerHTML = ICONS.play;
+    el.tileEq.classList.add('paused');
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
     return;
   }
   state.queueIndex = idx;
-  playTrack(state.queue[idx], auto);
+  playTrack(state.queue[idx]);
 }
 
 function playPrev() {
   if (!state.queue.length) return;
   if (el.audio.currentTime > 3) { el.audio.currentTime = 0; return; }
   state.queueIndex = state.queueIndex > 0 ? state.queueIndex - 1 : state.queue.length - 1;
-  playTrack(state.queue[state.queueIndex], false);
+  playTrack(state.queue[state.queueIndex]);
 }
 
 function togglePlay() {
   if (!state.currentTrack) return;
   if (el.audio.paused) {
-    el.audio.play();
-    state.isPlaying = true;
-    setPlayIcons('pause');
+    el.audio.play().catch(() => {});
   } else {
     el.audio.pause();
-    state.isPlaying = false;
-    setPlayIcons('play');
   }
-  if (state.activeTab === 'drive') renderTrackListInto(el.trackList, state.filteredTracks);
 }
 
-function updateMediaSession(track, artUrl) {
+function updateMediaSession(track, artDataUri) {
   if (!('mediaSession' in navigator)) return;
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: track.title,
-    artist: track.folderName || 'Google Drive',
-    album: 'DriveStream',
-    artwork: artUrl ? [{ src: artUrl, sizes: '512x512', type: 'image/jpeg' }] : []
-  });
-  navigator.mediaSession.setActionHandler('play', togglePlay);
-  navigator.mediaSession.setActionHandler('pause', togglePlay);
-  navigator.mediaSession.setActionHandler('previoustrack', playPrev);
-  navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
   try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.folderName || 'Google Drive',
+      album: 'DriveStream',
+      artwork: [
+        { src: artDataUri || DEFAULT_ARTWORK_URI, sizes: '256x256', type: 'image/png' }
+      ]
+    });
+    navigator.mediaSession.setActionHandler('play', togglePlay);
+    navigator.mediaSession.setActionHandler('pause', togglePlay);
+    navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+    navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
     navigator.mediaSession.setActionHandler('seekto', (details) => {
       if (details.seekTime != null && isFinite(el.audio.duration)) {
         el.audio.currentTime = details.seekTime;
+        syncMediaPosition();
       }
     });
   } catch {}
 }
 
-function syncMediaSessionPosition() {
+function syncMediaPosition() {
   if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
-  if (state.isBridging || !isFinite(el.audio.duration) || el.audio.duration <= 0) return;
+  if (!isFinite(el.audio.duration) || el.audio.duration <= 0) return;
   try {
     navigator.mediaSession.setPositionState({
       duration: el.audio.duration,
@@ -956,6 +989,35 @@ function syncMediaSessionPosition() {
       position: Math.min(el.audio.currentTime, el.audio.duration)
     });
   } catch {}
+}
+
+// ==========================================
+// UI Helpers
+// ==========================================
+function openNowPlaying() {
+  el.npScreen.classList.add('open');
+  el.npScreen.setAttribute('aria-hidden', 'false');
+}
+
+function closeNowPlaying() {
+  el.npScreen.classList.remove('open');
+  el.npScreen.setAttribute('aria-hidden', 'true');
+}
+
+function updateConnBadge() {
+  if (state.mode === 'drive') {
+    el.connBadge.textContent = 'Google Drive 已連線';
+    el.connBadge.className = 'conn-badge connected';
+    el.btnLogout.classList.remove('hidden');
+  } else if (state.mode === 'local') {
+    el.connBadge.textContent = '本機音訊模式';
+    el.connBadge.className = 'conn-badge connected';
+    el.btnLogout.classList.add('hidden');
+  } else {
+    el.connBadge.textContent = '尚未連線';
+    el.connBadge.className = 'conn-badge';
+    el.btnLogout.classList.add('hidden');
+  }
 }
 
 function toggleFav(track) {
@@ -968,83 +1030,77 @@ function toggleFav(track) {
     showToast('已加入我的最愛');
   }
   localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(state.favorites));
-  updateFavIcons();
-  if (state.activeTab === 'drive') renderTrackListInto(el.trackList, state.filteredTracks);
-  if (state.activeTab === 'favorites') renderFavoritesTab();
+  updateFavUI();
+  renderBrowser();
 }
 
-function updateFavIcons() {
+function updateFavUI() {
   const isFav = state.currentTrack && Boolean(state.favorites[state.currentTrack.id]);
-  el.btnNpFav.innerHTML = isFav ? ICONS.heartFilled : ICONS.heart;
-  el.btnNpFav.style.color = isFav ? '#60a5fa' : '';
+  el.npFavIco.innerHTML = isFav ? ICONS.heartFilled : ICONS.heart;
+  el.btnNpFav.classList.toggle('active', isFav);
 }
 
-function updateRepeatIcon() {
-  el.btnRepeat.innerHTML = state.repeat === 'one' ? ICONS.repeatOne : ICONS.repeat;
+function updateRepeatUI() {
+  el.npRepeatIco.innerHTML = state.repeat === 'one' ? ICONS.repeatOne : ICONS.repeat;
   el.btnRepeat.classList.toggle('active', state.repeat !== 'off');
+  el.npRepeatLbl.textContent = { off: '不重複', all: '全部重複', one: '單曲重複' }[state.repeat];
 }
 
 // ==========================================
 // Event Bindings & Boot
 // ==========================================
 function bindEvents() {
-  setPlayIcons('play');
-  updateFavIcons();
-  updateRepeatIcon();
+  el.btnPlay.innerHTML = ICONS.play;
+  updateFavUI();
+  updateRepeatUI();
 
-  document.querySelectorAll('.bnav-btn').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  el.menuRows.forEach((row) => {
+    row.addEventListener('click', () => handleMenuAction(row.dataset.action));
   });
 
-  el.btnBack.addEventListener('click', () => {
-    if (state.historyStack.length <= 1) return;
-    state.historyStack.pop();
-    const prev = state.historyStack[state.historyStack.length - 1];
-    if (prev.type === 'folder') openDriveFolder(prev.id, prev.name, false);
-    else if (prev.type === 'quick') openQuickView(prev.id);
+  // Bottom-left Vita Back Bubble
+  el.btnCornerBack.addEventListener('click', () => {
+    if (state.historyStack.length > 1) {
+      state.historyStack.pop();
+      const prev = state.historyStack[state.historyStack.length - 1];
+      if (prev.type === 'folder') openDriveFolder(prev.id, prev.name, false);
+      else if (prev.type === 'menu') handleMenuAction(prev.id);
+    } else {
+      state.historyStack = [];
+      setDrilled(false, 'Music');
+    }
   });
 
-  el.btnToggleSearch.addEventListener('click', () => {
-    el.searchBar.classList.toggle('hidden');
-    if (!el.searchBar.classList.contains('hidden')) el.searchInput.focus();
+  // Search & Refresh
+  el.btnSearchToggle.addEventListener('click', () => {
+    el.searchStrip.classList.toggle('hidden');
+    if (!el.searchStrip.classList.contains('hidden')) el.searchInput.focus();
   });
-  el.btnClearSearch.addEventListener('click', () => {
+  el.btnSearchClose.addEventListener('click', () => {
     state.searchQuery = '';
     el.searchInput.value = '';
-    el.searchBar.classList.add('hidden');
-    applyFilterAndSort();
+    el.searchStrip.classList.add('hidden');
+    renderBrowser();
   });
   el.searchInput.addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
-    applyFilterAndSort();
+    renderBrowser();
   });
-  el.btnRefresh.addEventListener('click', () => {
-    if (state.mode === 'drive') openDriveFolder(state.currentFolderId, state.currentFolderName, false);
-  });
-
-  el.btnWelcomeConnect.addEventListener('click', () => {
-    if (state.clientId) startGoogleLogin();
-    else switchTab('settings');
-  });
-  el.btnWelcomeLocal.addEventListener('click', () => el.localFilesInput.click());
-  el.btnPickLocal.addEventListener('click', () => el.localFilesInput.click());
-  el.localFilesInput.addEventListener('change', (e) => handleLocalFiles(e.target.files));
-
-  el.btnJumpFolder.addEventListener('click', () => {
-    const id = parseFolderId(el.folderUrlInput.value);
-    if (!id) return showToast('請貼上正確的 Google Drive 資料夾連結');
-    el.folderUrlInput.value = '';
-    openDriveFolder(id, null, true);
+  el.btnTopRefresh.addEventListener('click', () => {
+    if (state.mode === 'drive' && state.drilled && state.activeMenu !== 'settings') {
+      openDriveFolder(state.currentFolderId, state.currentFolderName, false);
+    }
   });
 
+  // Folder bar actions
   el.btnPlayAll.addEventListener('click', () => {
-    if (!state.filteredTracks.length) return showToast('目前沒有可播放曲目');
+    if (!state.filteredTracks.length) return;
     state.shuffle = false;
     el.btnShuffle.classList.remove('active');
     playFromList(state.filteredTracks, 0);
   });
-  el.btnShuffleAll.addEventListener('click', () => {
-    if (!state.filteredTracks.length) return showToast('目前沒有可播放曲目');
+  el.btnShuffleFolder.addEventListener('click', () => {
+    if (!state.filteredTracks.length) return;
     state.shuffle = true;
     el.btnShuffle.classList.add('active');
     playFromList(state.filteredTracks, Math.floor(Math.random() * state.filteredTracks.length));
@@ -1053,35 +1109,18 @@ function bindEvents() {
     const exists = state.pinned.some((p) => p.id === state.currentFolderId);
     if (exists) {
       state.pinned = state.pinned.filter((p) => p.id !== state.currentFolderId);
-      showToast('已取消釘選');
+      showToast('已從播放目錄移除');
     } else {
       state.pinned.push({ id: state.currentFolderId, name: state.currentFolderName });
-      showToast('已釘選到音樂庫');
+      showToast('已釘選到播放目錄');
     }
     localStorage.setItem(STORAGE_KEYS.pinned, JSON.stringify(state.pinned));
     el.btnPinFolder.classList.toggle('pinned', !exists);
   });
-  el.chkRecursive.addEventListener('change', (e) => {
-    state.recursive = e.target.checked;
-    if (state.mode === 'drive') openDriveFolder(state.currentFolderId, state.currentFolderName, false);
-  });
-  el.sortSelect.addEventListener('change', (e) => {
-    state.sortBy = e.target.value;
-    applyFilterAndSort();
-  });
 
-  document.querySelectorAll('.quick-tile').forEach((tile) => {
-    tile.addEventListener('click', () => openQuickView(tile.dataset.quick));
-  });
-  document.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.favSubTab = btn.dataset.sub;
-      renderFavoritesTab();
-    });
-  });
+  el.localFilesInput.addEventListener('change', (e) => handleLocalFiles(e.target.files));
 
+  // Settings
   el.redirectUriInput.value = getRedirectUri();
   el.clientIdInput.value = state.clientId;
   el.btnCopyUri.addEventListener('click', async () => {
@@ -1090,7 +1129,7 @@ function bindEvents() {
   });
   el.btnSaveLogin.addEventListener('click', () => {
     const cid = el.clientIdInput.value.trim();
-    if (!cid) return showToast('請先貼上 Client ID');
+    if (!cid) return showToast('請先填入 Client ID');
     state.clientId = cid;
     localStorage.setItem(STORAGE_KEYS.clientId, cid);
     startGoogleLogin();
@@ -1102,11 +1141,13 @@ function bindEvents() {
     localStorage.removeItem(STORAGE_KEYS.token);
     localStorage.removeItem(STORAGE_KEYS.expiry);
     updateConnBadge();
-    el.welcomeCard.classList.remove('hidden');
-    el.folderHero.classList.add('hidden');
-    el.foldersWrap.classList.add('hidden');
-    el.tracksWrap.classList.add('hidden');
     showToast('已登出 Google Drive');
+  });
+  el.btnJumpFolder.addEventListener('click', () => {
+    const id = parseFolderId(el.folderUrlInput.value);
+    if (!id) return showToast('請貼上正確的 Google Drive 資料夾連結');
+    el.folderUrlInput.value = '';
+    openDriveFolder(id, null, true);
   });
 
   el.chkEqMode.addEventListener('change', (e) => {
@@ -1130,7 +1171,6 @@ function bindEvents() {
     });
   });
 
-  // Force refresh PWA cache button
   el.btnForceUpdate.addEventListener('click', async () => {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -1140,19 +1180,13 @@ function bindEvents() {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister()));
     }
-    showToast('已清除快取，即將重新載入...');
-    setTimeout(() => window.location.reload(), 600);
+    showToast('已清除快取，重新載入中...');
+    setTimeout(() => window.location.reload(), 500);
   });
 
-  // Mini Player & Now Playing
-  el.miniOpenArea.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
-    el.npSheet.classList.add('open');
-  });
-  el.btnNpClose.addEventListener('click', () => el.npSheet.classList.remove('open'));
-  el.btnMiniPlay.addEventListener('click', togglePlay);
-  el.btnMiniNext.addEventListener('click', () => playNext(false));
-
+  // Floating Tile & Now Playing controls
+  el.vitaNpTile.addEventListener('click', openNowPlaying);
+  el.btnNpBack.addEventListener('click', closeNowPlaying);
   el.btnPlay.addEventListener('click', togglePlay);
   el.btnNext.addEventListener('click', () => playNext(false));
   el.btnPrev.addEventListener('click', playPrev);
@@ -1166,38 +1200,28 @@ function bindEvents() {
   el.btnRepeat.addEventListener('click', () => {
     const seq = ['off', 'all', 'one'];
     state.repeat = seq[(seq.indexOf(state.repeat) + 1) % 3];
-    updateRepeatIcon();
-    showToast({ off: '關閉循環', all: '清單循環', one: '單曲循環' }[state.repeat]);
-  });
-  el.btnSpeed.addEventListener('click', () => {
-    state.speedIndex = (state.speedIndex + 1) % SPEEDS.length;
-    const r = SPEEDS[state.speedIndex];
-    el.audio.playbackRate = r;
-    el.btnSpeed.textContent = `${r}x`;
-    syncMediaSessionPosition();
-  });
-  el.btnSleep.addEventListener('click', () => {
-    const mins = [0, 15, 30, 60];
-    state.sleepMin = mins[(mins.indexOf(state.sleepMin) + 1) % mins.length];
-    clearTimeout(state.sleepTimerId);
-    if (!state.sleepMin) {
-      el.sleepLabel.textContent = '睡眠定時';
-      showToast('已關閉睡眠定時');
-    } else {
-      el.sleepLabel.textContent = `${state.sleepMin} 分鐘`;
-      showToast(`${state.sleepMin} 分鐘後自動暫停`);
-      state.sleepTimerId = setTimeout(() => {
-        el.audio.pause();
-        state.isPlaying = false;
-        setPlayIcons('play');
-        el.sleepLabel.textContent = '睡眠定時';
-      }, state.sleepMin * 60000);
-    }
+    updateRepeatUI();
   });
 
-  const openQ = () => el.queueModal.classList.remove('hidden');
-  el.btnNpQueue.addEventListener('click', openQ);
-  el.btnOpenQueue2.addEventListener('click', openQ);
+  // Options (...) corner bubble
+  const closeOpts = () => el.optionsModal.classList.add('hidden');
+  el.btnCornerMore.addEventListener('click', () => el.optionsModal.classList.remove('hidden'));
+  el.btnCloseOptions.addEventListener('click', closeOpts);
+  el.optionsModal.addEventListener('click', (e) => { if (e.target === el.optionsModal) closeOpts(); });
+
+  el.chkRecursive.addEventListener('change', (e) => {
+    state.recursive = e.target.checked;
+    closeOpts();
+    if (state.mode === 'drive' && state.drilled) {
+      openDriveFolder(state.currentFolderId, state.currentFolderName, false);
+    }
+  });
+  el.sortSelect.addEventListener('change', (e) => {
+    state.sortBy = e.target.value;
+    renderBrowser();
+  });
+  el.btnOptQueue.addEventListener('click', () => { closeOpts(); el.queueModal.classList.remove('hidden'); });
+  el.btnNpQueue.addEventListener('click', () => el.queueModal.classList.remove('hidden'));
   el.btnCloseQueue.addEventListener('click', () => el.queueModal.classList.add('hidden'));
   el.queueModal.addEventListener('click', (e) => { if (e.target === el.queueModal) el.queueModal.classList.add('hidden'); });
   el.btnClearQueue.addEventListener('click', () => {
@@ -1206,78 +1230,146 @@ function bindEvents() {
     renderQueue();
   });
 
-  // Seek bar & audio events
+  el.btnOptSpeed.addEventListener('click', () => {
+    state.speedIndex = (state.speedIndex + 1) % SPEEDS.length;
+    const r = SPEEDS[state.speedIndex];
+    el.audio.playbackRate = r;
+    el.btnOptSpeed.textContent = `播放速度：${r}x`;
+    syncMediaPosition();
+  });
+
+  el.btnOptSleep.addEventListener('click', () => {
+    const mins = [0, 15, 30, 60];
+    state.sleepMin = mins[(mins.indexOf(state.sleepMin) + 1) % mins.length];
+    clearTimeout(state.sleepTimerId);
+    if (!state.sleepMin) {
+      el.btnOptSleep.textContent = '睡眠定時器：關閉';
+      showToast('已關閉睡眠定時');
+    } else {
+      el.btnOptSleep.textContent = `睡眠定時器：${state.sleepMin} 分鐘`;
+      showToast(`${state.sleepMin} 分鐘後自動暫停`);
+      state.sleepTimerId = setTimeout(() => {
+        el.audio.pause();
+        el.btnOptSleep.textContent = '睡眠定時器：關閉';
+      }, state.sleepMin * 60000);
+    }
+  });
+
+  el.btnOptSettings.addEventListener('click', () => { closeOpts(); openSettingsView(); });
+
+  // Audio Element Events (keeps Notification Bar & UI 100% synced)
   let seeking = false;
   el.npSeek.addEventListener('touchstart', () => (seeking = true), { passive: true });
   el.npSeek.addEventListener('mousedown', () => (seeking = true));
   el.npSeek.addEventListener('input', () => {
-    if (el.audio.duration) el.npTimeCur.textContent = formatTime((el.npSeek.value / 1000) * el.audio.duration);
+    const pct = el.npSeek.value / 10;
+    el.vitaProgressFill.style.width = `${pct}%`;
+    if (el.audio.duration) {
+      el.npTimeLabel.textContent = `${formatMMSS((pct / 100) * el.audio.duration)} / ${formatMMSS(el.audio.duration)}`;
+    }
   });
   el.npSeek.addEventListener('change', () => {
     if (el.audio.duration) el.audio.currentTime = (el.npSeek.value / 1000) * el.audio.duration;
     seeking = false;
-    syncMediaSessionPosition();
+    syncMediaPosition();
   });
 
-  el.audio.addEventListener('loadedmetadata', () => {
-    if (!state.isBridging) syncMediaSessionPosition();
-  });
-
-  el.audio.addEventListener('timeupdate', () => {
-    if (state.isBridging || seeking || !el.audio.duration) return;
-    const pct = (el.audio.currentTime / el.audio.duration) * 100;
-    el.miniProgressFill.style.width = `${pct}%`;
-    el.npSeek.value = Math.floor(pct * 10);
-    el.npTimeCur.textContent = formatTime(el.audio.currentTime);
-    el.npTimeTot.textContent = formatTime(el.audio.duration);
-
-    // Ensure next 2 tracks are definitely prefetched when <= 45s remaining
-    if (el.audio.duration - el.audio.currentTime < 45) {
-      prefetchUpcoming(2);
+  el.audio.addEventListener('playing', () => {
+    state.isPlaying = true;
+    el.btnPlay.innerHTML = ICONS.pause;
+    el.tileEq.classList.remove('paused');
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'playing';
+      if (state.currentTrack) {
+        const cachedArt = state.currentTrack.coverDataUri || state.currentCoverDataUri || (state.currentTrack.coverFileId ? state.imageDataUriCache.get(state.currentTrack.coverFileId) : null);
+        updateMediaSession(state.currentTrack, cachedArt || DEFAULT_ARTWORK_URI);
+      }
+      syncMediaPosition();
     }
   });
 
-  // Synchronous background track transition
+  el.audio.addEventListener('pause', () => {
+    state.isPlaying = false;
+    el.btnPlay.innerHTML = ICONS.play;
+    el.tileEq.classList.add('paused');
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'paused';
+    }
+  });
+
+  el.audio.addEventListener('loadedmetadata', syncMediaPosition);
+
+  el.audio.addEventListener('timeupdate', () => {
+    if (seeking || !el.audio.duration) return;
+    const pct = (el.audio.currentTime / el.audio.duration) * 100;
+    el.vitaProgressFill.style.width = `${pct}%`;
+    el.npSeek.value = Math.floor(pct * 10);
+    el.npTimeLabel.textContent = `${formatMMSS(el.audio.currentTime)} / ${formatMMSS(el.audio.duration)}`;
+
+    if (el.audio.duration - el.audio.currentTime < 35) {
+      prewarmNextTrack();
+    }
+  });
+
   el.audio.addEventListener('ended', () => {
-    if (state.isBridging) return;
     playNext(true);
   });
 
-  // Swipe gestures on Now Playing cover
-  let touchStartX = 0;
-  let touchStartY = 0;
-  el.npArtBox.addEventListener('touchstart', (e) => {
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
+  // Swipe Left/Right on Album Cover to Skip
+  let sx = 0, sy = 0;
+  el.npArtSwipe.addEventListener('touchstart', (e) => {
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
   }, { passive: true });
-  el.npArtBox.addEventListener('touchend', (e) => {
-    const dx = e.changedTouches[0].clientX - touchStartX;
-    const dy = e.changedTouches[0].clientY - touchStartY;
+  el.npArtSwipe.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
       if (dx < 0) playNext(false);
       else playPrev();
-    } else if (dy > 80 && Math.abs(dy) > Math.abs(dx)) {
-      el.npSheet.classList.remove('open');
+    } else if (dy > 85 && Math.abs(dy) > Math.abs(dx)) {
+      closeNowPlaying();
     }
   }, { passive: true });
+
+  // Desktop keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.code === 'ArrowRight') playNext(false);
+    else if (e.code === 'ArrowLeft') playPrev();
+    else if (e.code === 'Escape') closeNowPlaying();
+  });
 }
 
-function boot() {
+async function boot() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js');
       reg.update().catch(() => {});
-    }).catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        syncTokenToSW();
+      });
+    } catch {}
   }
+
   bindEvents();
   const justLoggedIn = checkOAuthCallback();
 
   if (state.accessToken && state.tokenExpiry && Date.now() < state.tokenExpiry) {
     state.mode = 'drive';
     updateConnBadge();
+    syncTokenToSW();
     if (justLoggedIn) showToast('已成功連線 Google Drive');
-    openDriveFolder('root', '我的雲端硬碟', false);
+    // On desktop wide screens, auto-open My Drive in the right pane; on mobile, show clean Vita root menu
+    if (window.innerWidth >= 820) {
+      handleMenuAction('my-drive');
+    }
   } else {
     updateConnBadge();
+    if (window.innerWidth >= 820) {
+      openSettingsView();
+    }
   }
 }
 

@@ -1,13 +1,12 @@
 {
   "name": "DriveStream",
   "short_name": "DriveStream",
-  "description": "極簡藍調 Google Drive 音樂串流播放器",
+  "description": "PS Vita 藍調風格 Google Drive 音樂串流播放器",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#060912",
-  "theme_color": "#060912",
+  "background_color": "#071842",
+  "theme_color": "#071842",
   "icons": [
     {
       "src": "./icons/icon-192.png",
