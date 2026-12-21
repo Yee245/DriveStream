@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060912" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DriveStream" />
+  <title>DriveStream</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="mobile-app">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <button id="btn-back" class="icon-btn hidden" aria-label="返回上一層">
+          <svg viewBox="0 0 24 24" class="svg-ico"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="header-title-wrap">
+          <h1 id="page-title">DriveStream</h1>
+          <span id="conn-pill" class="conn-pill">尚未連線</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="btn-toggle-search" class="icon-btn" aria-label="搜尋">
+          <svg viewBox="0 0 24 24" class="svg-ico"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button id="btn-refresh" class="icon-btn" aria-label="重新整理">
+          <svg viewBox="0 0 24 24" class="svg-ico"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Search Bar -->
+    <div id="search-bar" class="search-bar hidden">
+      <div class="search-input-wrap">
+        <svg viewBox="0 0 24 24" class="svg-ico sm muted"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="search-input" type="search" placeholder="搜尋歌曲或資料夾..." />
+      </div>
+      <button id="btn-clear-search" class="text-btn">取消</button>
+    </div>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="main-scroll" class="main-scroll">
+      <!-- TAB 1: Drive Browser -->
+      <section id="tab-drive" class="tab-page">
+        <!-- Welcome Card -->
+        <div id="welcome-card" class="welcome-card">
+          <div class="welcome-mark">
+            <svg viewBox="0 0 24 24" class="svg-ico xl"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <div class="welcome-badge">DriveStream v2.0</div>
+          <h2>極簡雲端音樂串流</h2>
+          <p>直接串流播放 Google Drive 資料夾中的無損與各類音訊，支援鎖屏控制與背景無縫連續接歌。</p>
+          <div class="welcome-actions">
+            <button id="btn-welcome-connect" class="btn-primary btn-full">連線 Google Drive</button>
+            <button id="btn-welcome-local" class="btn-secondary btn-full">選取本機音訊試用</button>
+          </div>
+        </div>
+
+        <!-- Folder Jump Bar -->
+        <div id="drive-jump-bar" class="jump-card hidden">
+          <input id="folder-url-input" type="text" placeholder="貼上 Google Drive 資料夾連結或 ID" />
+          <button id="btn-jump-folder" class="btn-mini">前往</button>
+        </div>
+
+        <!-- Folder / Playlist Hero -->
+        <div id="folder-hero" class="folder-hero hidden">
+          <div id="hero-cover" class="hero-cover">
+            <svg viewBox="0 0 24 24" class="svg-ico xl accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <div class="hero-meta">
+            <div id="hero-label" class="hero-label">GOOGLE DRIVE</div>
+            <h2 id="hero-name">我的雲端硬碟</h2>
+            <div id="hero-stats" class="hero-stats">0 首曲目</div>
+          </div>
+          <div class="hero-btn-row">
+            <button id="btn-play-all" class="btn-primary flex-1">
+              <svg viewBox="0 0 24 24" class="svg-ico sm fill"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span>全部播放</span>
+            </button>
+            <button id="btn-shuffle-all" class="btn-secondary flex-1">
+              <svg viewBox="0 0 24 24" class="svg-ico sm"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+              <span>隨機播放</span>
+            </button>
+            <button id="btn-pin-folder" class="icon-pill" title="釘選資料夾" aria-label="釘選資料夾">
+              <svg viewBox="0 0 24 24" class="svg-ico sm"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            </button>
+          </div>
+          <label class="recursive-row">
+            <input id="chk-recursive" type="checkbox" />
+            <span>包含子資料夾內的所有音樂</span>
+          </label>
+        </div>
+
+        <!-- Loading -->
+        <div id="loading-box" class="loading-box hidden">
+          <div class="spinner"></div>
+          <span id="loading-text">正在讀取資料夾...</span>
+        </div>
+
+        <!-- Subfolders Grid -->
+        <div id="folders-wrap" class="section-wrap hidden">
+          <div class="section-title">資料夾</div>
+          <div id="folder-list" class="folder-grid"></div>
+        </div>
+
+        <!-- Tracks List -->
+        <div id="tracks-wrap" class="section-wrap hidden">
+          <div class="section-head">
+            <span class="section-title">曲目</span>
+            <select id="sort-select" class="sort-select" aria-label="排序">
+              <option value="name-asc">名稱 A - Z</option>
+              <option value="name-desc">名稱 Z - A</option>
+              <option value="recent">最新修改</option>
+            </select>
+          </div>
+          <div id="track-list" class="track-list"></div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-box" class="empty-box hidden">
+          <div class="empty-ico">
+            <svg viewBox="0 0 24 24" class="svg-ico xl muted"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+          </div>
+          <p id="empty-msg">此資料夾目前沒有音訊檔案</p>
+        </div>
+      </section>
+
+      <!-- TAB 2: Library -->
+      <section id="tab-library" class="tab-page hidden">
+        <div class="section-title">快速瀏覽</div>
+        <div class="quick-grid">
+          <button class="quick-tile" data-quick="my-drive">
+            <span class="qt-ico"><svg viewBox="0 0 24 24" class="svg-ico"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg></span>
+            <span class="qt-name">我的雲端硬碟</span>
+          </button>
+          <button class="quick-tile" data-quick="shared">
+            <span class="qt-ico"><svg viewBox="0 0 24 24" class="svg-ico"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="qt-name">與我共用</span>
+          </button>
+          <button class="quick-tile" data-quick="starred">
+            <span class="qt-ico"><svg viewBox="0 0 24 24" class="svg-ico"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+            <span class="qt-name">已加星號</span>
+          </button>
+          <button class="quick-tile" data-quick="all-audio">
+            <span class="qt-ico"><svg viewBox="0 0 24 24" class="svg-ico"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+            <span class="qt-name">所有音訊檔</span>
+          </button>
+        </div>
+
+        <div class="section-title" style="margin-top:24px;">釘選資料夾</div>
+        <div id="pinned-list" class="list-cards"></div>
+      </section>
+
+      <!-- TAB 3: Favorites & Recent -->
+      <section id="tab-favorites" class="tab-page hidden">
+        <div class="seg-control">
+          <button class="seg-btn active" data-sub="fav">我的最愛</button>
+          <button class="seg-btn" data-sub="recent">最近播放</button>
+        </div>
+        <div id="fav-track-list" class="track-list"></div>
+      </section>
+
+      <!-- TAB 4: Settings -->
+      <section id="tab-settings" class="tab-page hidden">
+        <div class="settings-card">
+          <h3>Google Drive 連線</h3>
+          <p class="card-desc">
+            可沿用原本的 Google Cloud OAuth Client ID，將下方目前網址加入 Google Cloud 的「已授權的重新導向 URI」即可。
+          </p>
+
+          <label class="field-label">重新導向 URI</label>
+          <div class="copy-row">
+            <input id="redirect-uri-input" type="text" readonly />
+            <button id="btn-copy-uri" class="btn-secondary sm">複製</button>
+          </div>
+
+          <label class="field-label" for="client-id-input">Google OAuth Client ID</label>
+          <input id="client-id-input" class="text-input" type="text" placeholder="xxxxxxxx.apps.googleusercontent.com" />
+
+          <div class="settings-btn-row">
+            <button id="btn-save-login" class="btn-primary flex-1">儲存並登入</button>
+            <button id="btn-logout" class="btn-danger hidden">登出</button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>背景接歌與音訊引擎</h3>
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">背景無縫預載（已自動啟用）</div>
+              <div class="setting-sub">自動預載接下來 2 首曲目並保持音訊會話不斷線，解決鎖屏無法接歌問題。</div>
+            </div>
+          </div>
+
+          <div class="hairline"></div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-name">5 段等化器引擎</div>
+              <div class="setting-sub">關閉時為最佳省電與 iOS 鎖屏穩定模式</div>
+            </div>
+            <label class="switch">
+              <input id="chk-eq-mode" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div id="eq-controls-box" class="eq-box hidden">
+            <select id="eq-preset" class="text-input">
+              <option value="flat">原音 (Flat)</option>
+              <option value="bass">重低音 (Bass Boost)</option>
+              <option value="vocal">人聲清晰 (Vocal)</option>
+              <option value="electronic">電子舞曲 (Electronic)</option>
+              <option value="lofi">溫暖柔和 (Lo-Fi)</option>
+            </select>
+            <div class="eq-bands">
+              <div class="eq-col"><input type="range" min="-12" max="12" value="0" data-band="0" /><span>60</span></div>
+              <div class="eq-col"><input type="range" min="-12" max="12" value="0" data-band="1" /><span>230</span></div>
+              <div class="eq-col"><input type="range" min="-12" max="12" value="0" data-band="2" /><span>910</span></div>
+              <div class="eq-col"><input type="range" min="-12" max="12" value="0" data-band="3" /><span>3.6k</span></div>
+              <div class="eq-col"><input type="range" min="-12" max="12" value="0" data-band="4" /><span>14k</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>本機試用與版本</h3>
+          <button id="btn-pick-local" class="btn-secondary btn-full">選取手機本機音訊檔案</button>
+          <input id="local-files-input" type="file" accept="audio/*,image/*" multiple hidden />
+          <div class="version-row">
+            <span class="setting-sub">目前版本：v2.0.0 (極簡藍調版)</span>
+            <button id="btn-force-update" class="text-btn">清除快取並更新</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Mini Player -->
+    <div id="mini-player" class="mini-player hidden">
+      <div class="mini-progress-track">
+        <div id="mini-progress-fill" class="mini-progress-fill"></div>
+      </div>
+      <div class="mini-body" id="mini-open-area">
+        <div id="mini-cover" class="mini-cover">
+          <svg viewBox="0 0 24 24" class="svg-ico accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </div>
+        <div class="mini-info">
+          <div id="mini-title" class="mini-title">尚未播放</div>
+          <div id="mini-sub" class="mini-sub">DriveStream</div>
+        </div>
+        <button id="btn-mini-play" class="mini-ctrl-btn" aria-label="播放或暫停"></button>
+        <button id="btn-mini-next" class="mini-ctrl-btn" aria-label="下一首">
+          <svg viewBox="0 0 24 24" class="svg-ico"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="主導覽列">
+      <button class="bnav-btn active" data-tab="drive">
+        <svg viewBox="0 0 24 24" class="svg-ico"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        <span>雲端</span>
+      </button>
+      <button class="bnav-btn" data-tab="library">
+        <svg viewBox="0 0 24 24" class="svg-ico"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span>音樂庫</span>
+      </button>
+      <button class="bnav-btn" data-tab="favorites">
+        <svg viewBox="0 0 24 24" class="svg-ico"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        <span>收藏</span>
+      </button>
+      <button class="bnav-btn" data-tab="settings">
+        <svg viewBox="0 0 24 24" class="svg-ico"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Now Playing Sheet -->
+  <div id="now-playing-sheet" class="np-sheet">
+    <div id="np-backdrop" class="np-backdrop"></div>
+    <div class="np-content">
+      <div class="np-header" id="np-swipe-handle">
+        <button id="btn-np-close" class="icon-btn" aria-label="收合">
+          <svg viewBox="0 0 24 24" class="svg-ico"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="np-header-meta">
+          <span class="np-playing-from">NOW PLAYING</span>
+          <span id="np-folder-label" class="np-folder-label">Google Drive</span>
+        </div>
+        <button id="btn-np-queue" class="icon-btn" aria-label="待播清單">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="np-art-stage" id="np-art-stage">
+        <div id="np-art-box" class="np-art-box">
+          <svg viewBox="0 0 24 24" class="svg-ico xxl accent"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </div>
+        <div class="swipe-hint">左右滑動封面切換曲目</div>
+      </div>
+
+      <div class="np-track-row">
+        <div class="np-title-col">
+          <h2 id="np-title">尚未選擇曲目</h2>
+          <div class="np-sub-line">
+            <span id="np-artist">Google Drive</span>
+            <span id="np-fmt-badge" class="fmt-badge hidden">MP3</span>
+          </div>
+        </div>
+        <button id="btn-np-fav" class="icon-btn lg" aria-label="加入最愛"></button>
+      </div>
+
+      <div class="np-progress">
+        <input id="np-seek" type="range" min="0" max="1000" value="0" aria-label="播放進度" />
+        <div class="np-times">
+          <span id="np-time-cur">0:00</span>
+          <span id="np-time-tot">0:00</span>
+        </div>
+      </div>
+
+      <div class="np-controls">
+        <button id="btn-shuffle" class="icon-btn ghost" aria-label="隨機">
+          <svg viewBox="0 0 24 24" class="svg-ico"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button id="btn-prev" class="icon-btn lg" aria-label="上一首">
+          <svg viewBox="0 0 24 24" class="svg-ico lg"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+        </button>
+        <button id="btn-play" class="np-play-circle" aria-label="播放或暫停"></button>
+        <button id="btn-next" class="icon-btn lg" aria-label="下一首">
+          <svg viewBox="0 0 24 24" class="svg-ico lg"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+        <button id="btn-repeat" class="icon-btn ghost" aria-label="重複"></button>
+      </div>
+
+      <div class="np-footer-tools">
+        <button id="btn-speed" class="pill-btn">1.0x</button>
+        <button id="btn-sleep" class="pill-btn">
+          <svg viewBox="0 0 24 24" class="svg-ico xs"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span id="sleep-label">睡眠定時</span>
+        </button>
+        <button id="btn-open-queue-2" class="pill-btn">
+          <svg viewBox="0 0 24 24" class="svg-ico xs"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>待播清單</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Queue Bottom Sheet Modal -->
+  <div id="queue-modal" class="sheet-modal hidden">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h3 id="queue-title">待播清單</h3>
+        <div class="sheet-head-actions">
+          <button id="btn-clear-queue" class="text-btn">清空</button>
+          <button id="btn-close-queue" class="icon-btn sm" aria-label="關閉">
+            <svg viewBox="0 0 24 24" class="svg-ico sm"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="queue-list" class="queue-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <audio id="audio-el" playsinline webkit-playsinline preload="auto"></audio>
+  <script src="./app.js"></script>
+</body>
+</html>
